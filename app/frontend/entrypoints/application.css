@@ -1,4 +1,51 @@
 @import 'tailwindcss';
 
+@source "../../../app/views/**/*.erb";
+@source "../../../app/helpers/**/*.rb";
+@source "../**/*.{js,jsx,ts,tsx}";
+
 @plugin '@tailwindcss/typography';
 @plugin '@tailwindcss/forms';
+@plugin "daisyui" {
+  themes: golfshot --default;
+}
+
+@plugin "daisyui/theme" {
+  name: "golfshot";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  --color-base-100: #fafaf7;
+  --color-base-200: #f3f3ef;
+  --color-base-300: #ecece7;
+  --color-base-content: #1f2933;
+
+  --color-primary: #1f6f78;
+  --color-primary-content: #fafaf7;
+
+  --color-secondary: #d6b98c;
+  --color-secondary-content: #1f2933;
+
+  --color-accent: #7fae9a;
+  --color-accent-content: #1f2933;
+
+  --color-neutral: #6b7280;
+  --color-neutral-content: #fafaf7;
+
+  --color-info: #1f6f78;
+  --color-info-content: #fafaf7;
+
+  --color-success: #7fae9a;
+  --color-success-content: #1f2933;
+
+  --color-warning: #c65d3a;
+  --color-warning-content: #fafaf7;
+
+  --color-error: #c65d3a;
+  --color-error-content: #fafaf7;
+
+  --radius-selector: 0rem;
+  --radius-field: 0rem;
+  --radius-box: 0rem;
+}

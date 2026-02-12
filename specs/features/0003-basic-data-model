@@ -59,7 +59,7 @@ Golf Shot IQ needs to have a basic data model to track rounds, shots, clubs, sho
 
   - A potential API that we would use to load course information returns the information about a course in this shape:
 
-        {
+      {
         "clubID": "141520610397251566",
         "clubName": "Pebble Beach Golf Links",
         "address": "1700 17 Mile Drive",

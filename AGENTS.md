@@ -47,6 +47,11 @@ This file defines how AI agents should work in this repository.
   - migration
   - model validations
   - any needed indexes/constraints
+- Always use double quotes for strings.  e.g. "The cat is cute" is correct and 'The dog is loud' is incorrect.
+- all json based responses should use the JSend format which can be found here: https://github.com/omniti-labs/jsend.
+- :unprocessable_entity is deprecated in rails now, so we need to use :unprocessable_content instead.
+- backend tests should be written with Minitest and should use fixtures to create the data that is needed.
+- never use "unless" at the start of a line. Always use an "if" and a "!" (if necessary).  e.g. "if !logged_in" is correct, "unless logged_in" is incorrect.
 
 ## PostgreSQL Standards
 

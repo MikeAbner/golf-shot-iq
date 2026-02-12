@@ -26,7 +26,12 @@ class User < ApplicationRecord
 
   def ensure_external_id
     if external_id.blank?
-      self.external_id = SecureRandom.uuid
+      loop do
+        new_id = SecureRandom.alphanumeric
+        break unless self.class.exists?(external_id: new_id)
+      end
+
+      self.external_id = new_id
     end
   end
 

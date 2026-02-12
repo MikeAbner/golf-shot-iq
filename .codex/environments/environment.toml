@@ -3,4 +3,9 @@ version = 1
 name = "golf-shot-iq"
 
 [setup]
-script = "bundle"
+script = '''
+zsh -l
+rvm use 3.4.2
+gem install bundler
+bundle
+'''

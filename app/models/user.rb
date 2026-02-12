@@ -4,6 +4,8 @@ class User < ApplicationRecord
   EMAIL_REGEX = URI::MailTo::EMAIL_REGEXP
 
   has_secure_password validations: false
+  has_many :bags, dependent: :destroy
+  has_many :rounds, dependent: :destroy
 
   before_validation :normalize_email
   before_validation :ensure_external_id

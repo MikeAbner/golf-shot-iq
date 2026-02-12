@@ -1,0 +1,14 @@
+opening_shot:
+  hole_report: existing_hole_report
+  shot_number: 1
+  club: seven_iron
+  swing_type: full
+  lie_type: fairway
+  contact_type: center
+  launch_direction: straight
+  ball_flight: draw
+  shot_outcome: green
+  shot_result: good
+  mental_focus_id: 1
+  user_shot_rating: great
+  system_shot_rating: great

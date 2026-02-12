@@ -1,0 +1,5 @@
+committed:
+  id: 1
+  name: "Committed"
+  created_at: <%= Time.current %>
+  updated_at: <%= Time.current %>

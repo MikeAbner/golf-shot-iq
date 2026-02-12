@@ -1,6 +1,6 @@
 # [Feature Number] [Feature Name]
 
-Example: `004-shot-history`
+Example: `0002-user-authentication`
 
 ## 1. Goal
 

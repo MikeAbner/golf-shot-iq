@@ -1,0 +1,3 @@
+weekend_bag_seven_iron:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:seven_iron) %>

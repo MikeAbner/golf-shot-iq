@@ -1,0 +1,4 @@
+pebble:
+  external_id: "course-001"
+  hole_count: 18
+  measurement_type: "yards"

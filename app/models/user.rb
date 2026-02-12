@@ -1,47 +1,20 @@
-require "digest"
 require "securerandom"
 
 class User < ApplicationRecord
   EMAIL_REGEX = URI::MailTo::EMAIL_REGEXP
 
-  attr_accessor :password, :password_confirmation
+  has_secure_password validations: false
 
   before_validation :normalize_email
   before_validation :ensure_external_id
 
   validates :external_id, presence: true, uniqueness: true
   validates :email, presence: { message: "Please fill out this field." }, format: { with: EMAIL_REGEX, allow_blank: true }, uniqueness: { case_sensitive: false }
-  validates :password_digest, presence: true
 
   validate :password_presence_on_create
   validate :password_confirmation_presence_on_create
   validate :password_minimum_length
   validate :password_confirmation_matches
-
-  def password=(plain_password)
-    @password = plain_password
-
-    if plain_password.present?
-      salt = SecureRandom.hex(16)
-      digest = Digest::SHA256.hexdigest("#{salt}--#{plain_password}")
-      self.password_digest = "#{salt}$#{digest}"
-    end
-  end
-
-  def authenticate(plain_password)
-    return false if plain_password.blank?
-    return false if password_digest.blank?
-
-    salt, expected_digest = password_digest.split("$", 2)
-    return false if salt.blank?
-    return false if expected_digest.blank?
-
-    provided_digest = Digest::SHA256.hexdigest("#{salt}--#{plain_password}")
-    digest_matches = ActiveSupport::SecurityUtils.secure_compare(provided_digest, expected_digest)
-    return false if !digest_matches
-
-    self
-  end
 
   private
 

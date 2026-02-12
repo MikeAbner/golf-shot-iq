@@ -1,0 +1,4 @@
+existing_user:
+  external_id: "user-ext-001"
+  email: "existing@example.com"
+  password_digest: "testsalt$068a4fa22c8a4e0d2de65ab1a577d1abf79f1928a1c196c2bf9e4669c28bc12e"

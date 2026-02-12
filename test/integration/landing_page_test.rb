@@ -7,8 +7,8 @@ class LandingPageTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     assert_select "header nav a[href='#{root_path}']", text: "Goft Shot IQ"
-    assert_select "header nav a[href='#{root_path}']", text: "Sign Up"
-    assert_select "header nav a[href='#{root_path}']", text: "Sign In"
+    assert_select "header nav a[href='#{sign_up_path}']", text: "Sign Up"
+    assert_select "header nav a[href='#{sign_in_path}']", text: "Sign In"
 
     assert_select "section[aria-label='Hero']", count: 1
     assert_select "section[aria-label='Hero']", text: /Welcome to Golf Shot IQ/

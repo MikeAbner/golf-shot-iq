@@ -3,3 +3,9 @@ blue_tee:
   external_id: "tee-001"
   name: "Blue"
   color: "#00CCFF"
+
+white_tee:
+  course: pebble
+  external_id: "tee-002"
+  name: "White"
+  color: "#FFFFFF"

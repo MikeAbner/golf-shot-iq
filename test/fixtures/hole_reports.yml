@@ -2,3 +2,8 @@ existing_hole_report:
   round: existing_round
   hole: hole_one
   score: 4
+
+white_tee_hole_report:
+  round: white_tee_round
+  hole: hole_one
+  score: 4

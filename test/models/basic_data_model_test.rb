@@ -35,4 +35,12 @@ class BasicDataModelTest < ActiveSupport::TestCase
     assert_not duplicate.valid?
     assert_includes duplicate.errors[:name], "has already been taken"
   end
+
+  test "hole report exposes par index and tee length helpers" do
+    hole_report = hole_reports(:white_tee_hole_report)
+
+    assert_equal 4, hole_report.par
+    assert_equal 8, hole_report.index
+    assert_equal 365, hole_report.length
+  end
 end

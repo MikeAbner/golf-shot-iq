@@ -53,4 +53,16 @@ class UserTest < ActiveSupport::TestCase
     assert_equal user, user.authenticate("Password123")
     assert_equal false, user.authenticate("WrongPassword123")
   end
+
+  test "rejects invalid default tee type" do
+    user = User.new(
+      email: "default-tee@example.com",
+      default_tee_type: "junior",
+      password: "Password123",
+      password_confirmation: "Password123"
+    )
+
+    assert_not user.valid?
+    assert_includes user.errors[:default_tee_type], "is not included in the list"
+  end
 end

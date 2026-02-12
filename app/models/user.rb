@@ -2,6 +2,7 @@ require "securerandom"
 
 class User < ApplicationRecord
   EMAIL_REGEX = URI::MailTo::EMAIL_REGEXP
+  TEE_TYPES = ["mens", "womens"].freeze
 
   has_secure_password validations: false
   has_many :bags, dependent: :destroy
@@ -12,6 +13,7 @@ class User < ApplicationRecord
 
   validates :external_id, presence: true, uniqueness: true
   validates :email, presence: { message: "Please fill out this field." }, format: { with: EMAIL_REGEX, allow_blank: true }, uniqueness: { case_sensitive: false }
+  validates :default_tee_type, inclusion: { in: TEE_TYPES }
 
   validate :password_presence_on_create
   validate :password_confirmation_presence_on_create
@@ -26,6 +28,7 @@ class User < ApplicationRecord
 
   def ensure_external_id
     if external_id.blank?
+      new_id = nil
       loop do
         new_id = SecureRandom.alphanumeric
         break unless self.class.exists?(external_id: new_id)

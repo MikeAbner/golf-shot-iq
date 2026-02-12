@@ -1,4 +1,5 @@
 existing_user:
   external_id: "user-ext-001"
   email: "existing@example.com"
+  default_tee_type: "mens"
   password_digest: <%= BCrypt::Password.create("Password123") %>

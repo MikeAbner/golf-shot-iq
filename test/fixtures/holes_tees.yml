@@ -2,3 +2,8 @@ hole_one_blue_tee:
   hole: hole_one
   tee: blue_tee
   length: 420
+
+hole_one_white_tee:
+  hole: hole_one
+  tee: white_tee
+  length: 365

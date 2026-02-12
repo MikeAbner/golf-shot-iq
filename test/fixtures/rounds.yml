@@ -3,3 +3,11 @@ existing_round:
   course: pebble
   tee: blue_tee
   bag: weekend_bag
+  tee_type: mens
+
+white_tee_round:
+  user: existing_user
+  course: pebble
+  tee: white_tee
+  bag: weekend_bag
+  tee_type: mens

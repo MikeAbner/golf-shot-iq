@@ -52,6 +52,7 @@ This file defines how AI agents should work in this repository.
 - :unprocessable_entity is deprecated in rails now, so we need to use :unprocessable_content instead.
 - backend tests should be written with Minitest and should use fixtures to create the data that is needed.
 - never use "unless" at the start of a line. Always use an "if" and a "!" (if necessary).  e.g. "if !logged_in" is correct, "unless logged_in" is incorrect.
+- Urls should replace spaces with hyphens "-" and never use underscores.
 
 ## PostgreSQL Standards
 

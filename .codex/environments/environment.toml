@@ -4,8 +4,9 @@ name = "golf-shot-iq"
 
 [setup]
 script = '''
-zsh -l
-rvm use 3.4.2
-gem install bundler
+export PATH="/Users/mda/.rvm/rubies/ruby-3.4.2/bin:/Users/mda/.rvm/gems/ruby-3.4.2/bin:$PATH"
+export GEM_HOME="/Users/mda/.rvm/gems/ruby-3.4.2"
+export GEM_PATH="/Users/mda/.rvm/gems/ruby-3.4.2:/Users/mda/.rvm/rubies/ruby-3.4.2/lib/ruby/gems/3.4.0"
+
 bundle
 '''

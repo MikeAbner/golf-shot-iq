@@ -63,12 +63,34 @@ This file defines how AI agents should work in this repository.
 - Co-locate page-specific components when practical.
 - Handle loading/error/empty states explicitly when applicable.
 
+## HTML Standards
+
+- This app should use semantic HTML 5 elements as a default and only fall back when absolutely necessary.
+
 ## Tailwind Standards
 
 - Use utility-first Tailwind classes; avoid custom CSS unless clearly needed.
 - Keep spacing, typography, and color usage consistent across screens.
 - Ensure responsive behavior for mobile and desktop.
 - Prefer reusable UI primitives for repeated patterns.
+- Use the component library at https://daisyui.com/ for the components on the page
+
+## Color Scheme
+
+| Role                  | Color       | Hex       | Why it works                          |
+| --------------------- | ----------- | --------- | ------------------------------------- |
+| Background            | Soft Ivory  | `#FAFAF7` | Warmer than pure white; reduces glare |
+| Primary Text          | Charcoal    | `#1F2933` | Strong contrast, easy reading         |
+| Secondary Text        | Slate Gray  | `#6B7280` | Data labels, metadata                 |
+| Primary Accent        | Deep Teal   | `#1F6F78` | Smart, confident, *not* golf-green    |
+| Secondary Accent      | Clay / Sand | `#D6B98C` | Bunker + earth tone without kitsch    |
+| Success / Improvement | Muted Sage  | `#7FAE9A` | Golf nod, but restrained              |
+| Warning / Miss Trend  | Rust        | `#C65D3A` | Miss patterns, danger zones           |
+
+
+## Deployment target
+
+This app should function on modern phones, tablets, and desktops computers.  We should default to making sure it works on mobile phones first and we should limit the size of the desktop version so that the layout/design is coherent as the window expands without infinite whitespace between components.
 
 ## Testing Expectations
 

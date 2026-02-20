@@ -1,12 +1,8 @@
 class RoundsController < InertiaController
   before_action :require_authentication
 
-  def date_select
-    render inertia: "Rounds/DateSelect"
-  end
-
   def new
-    render inertia: "Rounds/CourseSearch"
+    render inertia: "Rounds/New"
   end
 
   def create

@@ -13,7 +13,8 @@ Rails.application.routes.draw do
   delete "sign-out", to: "sessions#destroy"
 
   get "app", to: "app#show"
-  get "rounds/new/date-select", to: "rounds#date_select", as: :new_round_date_select
+  get "rounds/new", to: "rounds#new", as: :new_round
+  get "rounds/new/date-select", to: "rounds#new", as: :new_round_date_select
   get "rounds/new/course-search", to: "rounds#new", as: :new_round_course_search
   get "rounds/new/course-select", to: "courses#index", as: :new_round_course_select
   get "rounds/new/tee-select", to: "course_tees#show", as: :round_tee_select

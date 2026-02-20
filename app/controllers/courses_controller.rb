@@ -9,7 +9,7 @@ class CoursesController < InertiaController
       courses = search_courses(query)
     end
 
-    render inertia: "Rounds/CourseSelect", props: {
+    payload = {
       searchQuery: query,
       courses: courses.map do |course|
         {
@@ -20,6 +20,11 @@ class CoursesController < InertiaController
         }
       end
     }
+
+    respond_to do |format|
+      format.json { render json: { status: "success", data: payload } }
+      format.html { redirect_to new_round_path }
+    end
   end
 
   private

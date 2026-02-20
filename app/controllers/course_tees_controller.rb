@@ -4,13 +4,23 @@ class CourseTeesController < InertiaController
   def show
     course_external_id = params[:course_external_id]
     if course_external_id.blank?
-      redirect_to new_round_course_select_path
+      respond_to do |format|
+        format.json { render json: { status: "fail", data: { courseExternalId: [ "is required" ] } }, status: :unprocessable_content }
+        format.html { redirect_to new_round_path }
+      end
       return
     end
 
-    course = Course.includes(:tees).find_by!(external_id: course_external_id)
+    course = Course.includes(:tees).find_by(external_id: course_external_id)
+    if !course
+      respond_to do |format|
+        format.json { render json: { status: "fail", data: { courseExternalId: [ "is invalid" ] } }, status: :unprocessable_content }
+        format.html { redirect_to new_round_path }
+      end
+      return
+    end
 
-    render inertia: "Rounds/TeeSelect", props: {
+    payload = {
       course: {
         externalId: course.external_id,
         name: course.name.presence || course.external_id,
@@ -28,5 +38,10 @@ class CourseTeesController < InertiaController
         }
       end
     }
+
+    respond_to do |format|
+      format.json { render json: { status: "success", data: payload } }
+      format.html { redirect_to new_round_path }
+    end
   end
 end

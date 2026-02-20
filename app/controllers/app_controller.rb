@@ -6,7 +6,7 @@ class AppController < InertiaController
       user: {
         email: current_user.email
       },
-      newRoundDateSelectPath: new_round_date_select_path
+      newRoundPath: new_round_path
     }
   end
 end

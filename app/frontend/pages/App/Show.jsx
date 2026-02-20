@@ -2,7 +2,7 @@ import { Head, Link, usePage } from "@inertiajs/react"
 import AppNavbar from "../../components/AppNavbar"
 
 export default function AppShow() {
-  const { user, newRoundDateSelectPath } = usePage().props
+  const { user, newRoundPath } = usePage().props
 
   return (
     <main className="flex min-h-screen flex-col bg-base-200">
@@ -15,7 +15,7 @@ export default function AppShow() {
             <h1 className="card-title text-2xl">Golf Shot IQ App</h1>
             <p>Welcome back, {user?.email}.</p>
             <div className="mt-4">
-              <Link href={newRoundDateSelectPath} className="btn btn-primary rounded-none">
+              <Link href={newRoundPath} className="btn btn-primary rounded-none">
                 Add Round
               </Link>
             </div>

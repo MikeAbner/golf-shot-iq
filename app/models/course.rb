@@ -1,4 +1,6 @@
 class Course < ApplicationRecord
+  include HasExternalId
+
   MEASUREMENT_TYPES = ["yards", "meters"].freeze
 
   has_many :tees, dependent: :destroy

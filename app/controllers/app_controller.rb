@@ -5,7 +5,8 @@ class AppController < InertiaController
     render inertia: "App/Show", props: {
       user: {
         email: current_user.email
-      }
+      },
+      newRoundDateSelectPath: new_round_date_select_path
     }
   end
 end

@@ -80,6 +80,9 @@ This file defines how AI agents should work in this repository.
 - Ensure responsive behavior for mobile and desktop.
 - Prefer reusable UI primitives for repeated patterns.
 - Use the component library at https://daisyui.com/ for the components on the page
+- All visible form inputs (text, email, password, search, number, url) must match the Sign Up / Sign In visual style.
+- Default input class pattern is: `input w-full rounded-none border border-base-content/25 text-base-content placeholder:text-neutral/90 focus:border-primary focus:outline-none`
+- Prefer auth-page field structure for labels/errors: `fieldset` + `fieldset-legend` + `label` placeholder/error line so vertical spacing stays consistent across forms.
 
 ## Color Scheme
 

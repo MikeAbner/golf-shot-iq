@@ -29,6 +29,21 @@ class BasicDataModelTest < ActiveSupport::TestCase
     assert_includes invalid_course.errors[:measurement_type], "is not included in the list"
   end
 
+  test "course and tee auto-generate external ids on create" do
+    course = Course.create!(
+      hole_count: 9,
+      measurement_type: "yards",
+      name: "Auto External Course"
+    )
+    tee = Tee.create!(
+      course: course,
+      name: "Auto External Tee"
+    )
+
+    assert course.external_id.present?
+    assert tee.external_id.present?
+  end
+
   test "lookup tables enforce unique names" do
     duplicate = ClubType.new(name: club_types(:wedge).name)
 

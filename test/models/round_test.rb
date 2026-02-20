@@ -10,6 +10,7 @@ class RoundTest < ActiveSupport::TestCase
     )
 
     assert_equal "mens", round.tee_type
+    assert round.external_id.present?
   end
 
   test "keeps explicitly provided tee type" do

@@ -1,4 +1,5 @@
 existing_round:
+  external_id: "round-ext-001"
   user: existing_user
   course: pebble
   tee: blue_tee
@@ -6,6 +7,7 @@ existing_round:
   tee_type: mens
 
 white_tee_round:
+  external_id: "round-ext-002"
   user: existing_user
   course: pebble
   tee: white_tee

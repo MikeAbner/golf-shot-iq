@@ -1,4 +1,6 @@
 class Round < ApplicationRecord
+  include HasExternalId
+
   belongs_to :user
   belongs_to :course
   belongs_to :tee
@@ -7,7 +9,7 @@ class Round < ApplicationRecord
   has_many :hole_reports, dependent: :destroy
 
   before_validation :set_tee_type_from_user, on: :create
-
+  validates :external_id, presence: true, uniqueness: true
   validates :tee_type, inclusion: { in: User::TEE_TYPES }
 
   private
@@ -17,4 +19,5 @@ class Round < ApplicationRecord
       self.tee_type = user.default_tee_type
     end
   end
+
 end

@@ -1,4 +1,7 @@
 pebble:
   external_id: "course-001"
+  name: "Pebble Beach"
+  city: "Pebble Beach"
+  state: "CA"
   hole_count: 18
   measurement_type: "yards"

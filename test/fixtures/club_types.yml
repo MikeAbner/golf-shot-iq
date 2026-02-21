@@ -1,5 +1,17 @@
+driver:
+  name: "Driver"
+
+wood:
+  name: "Wood"
+
+hybrid:
+  name: "Hybrid"
+
 iron:
   name: "Iron"
 
 wedge:
   name: "Wedge"
+
+putter:
+  name: "Putter"

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_20_183000) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_21_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -50,6 +50,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_20_183000) do
     t.bigint "club_type_id", null: false
     t.datetime "created_at", null: false
     t.string "name", null: false
+    t.string "short_name"
     t.datetime "updated_at", null: false
     t.index ["club_type_id", "name"], name: "index_clubs_on_club_type_id_and_name", unique: true
     t.index ["club_type_id"], name: "index_clubs_on_club_type_id"
@@ -80,7 +81,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_20_183000) do
     t.datetime "updated_at", null: false
     t.string "website"
     t.index ["external_id"], name: "index_courses_on_external_id", unique: true
-    t.check_constraint "measurement_type::text = ANY (ARRAY['yards'::character varying::text, 'meters'::character varying::text])", name: "courses_measurement_type_check"
+    t.check_constraint "measurement_type::text = ANY (ARRAY['yards'::character varying, 'meters'::character varying]::text[])", name: "courses_measurement_type_check"
   end
 
   create_table "hole_reports", force: :cascade do |t|
@@ -155,7 +156,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_20_183000) do
     t.index ["external_id"], name: "index_rounds_on_external_id", unique: true
     t.index ["tee_id"], name: "index_rounds_on_tee_id"
     t.index ["user_id"], name: "index_rounds_on_user_id"
-    t.check_constraint "tee_type::text = ANY (ARRAY['mens'::character varying::text, 'womens'::character varying::text])", name: "rounds_tee_type_check"
+    t.check_constraint "tee_type::text = ANY (ARRAY['mens'::character varying, 'womens'::character varying]::text[])", name: "rounds_tee_type_check"
   end
 
   create_table "shot_outcomes", force: :cascade do |t|
@@ -254,7 +255,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_20_183000) do
     t.datetime "updated_at", null: false
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
     t.index ["external_id"], name: "index_users_on_external_id", unique: true
-    t.check_constraint "default_tee_type::text = ANY (ARRAY['mens'::character varying::text, 'womens'::character varying::text])", name: "users_default_tee_type_check"
+    t.check_constraint "default_tee_type::text = ANY (ARRAY['mens'::character varying, 'womens'::character varying]::text[])", name: "users_default_tee_type_check"
   end
 
   add_foreign_key "bags", "users"

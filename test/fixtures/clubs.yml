@@ -1,3 +1,34 @@
+driver:
+  club_type: driver
+  name: "Driver"
+  short_name: "Dr"
+
+wood_3:
+  club_type: wood
+  name: "3 Wood"
+  short_name: "3w"
+
+hybrid_3:
+  club_type: hybrid
+  name: "3 Hybrid"
+  short_name: "3h"
+
+iron_5:
+  club_type: iron
+  name: "5 Iron"
+  short_name: "5i"
+
 seven_iron:
   club_type: iron
   name: "7 Iron"
+  short_name: "7i"
+
+wedge_52:
+  club_type: wedge
+  name: "52° Wedge"
+  short_name: "52w"
+
+putter:
+  club_type: putter
+  name: "Putter"
+  short_name: "P"

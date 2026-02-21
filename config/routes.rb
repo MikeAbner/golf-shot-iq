@@ -18,6 +18,15 @@ Rails.application.routes.draw do
   get "rounds/new/course-search", to: "rounds#new", as: :new_round_course_search
   get "rounds/new/course-select", to: "courses#index", as: :new_round_course_select
   get "rounds/new/tee-select", to: "course_tees#show", as: :round_tee_select
+  get "rounds/:external_id/hole-tee", to: "holes_tees#show", as: :round_hole_tee
+  get "rounds/:external_id/bag-clubs", to: "bag_clubs#show", as: :round_bag_clubs
+  get "lie-types", to: "lie_types#index", as: :lie_types
+  get "swing-types", to: "swing_types#index", as: :swing_types
+  get "contact-types", to: "contact_types#index", as: :contact_types
+  get "launch-directions", to: "launch_directions#index", as: :launch_directions
+  get "ball-flights", to: "ball_flights#index", as: :ball_flights
+  get "shot-outcomes", to: "shot_outcomes#index", as: :shot_outcomes
+  get "shot-results", to: "shot_results#index", as: :shot_results
   resources :rounds, only: [:create, :show], param: :external_id
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 

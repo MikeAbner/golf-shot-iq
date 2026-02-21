@@ -1,3 +1,27 @@
 weekend_bag_seven_iron:
   bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
   club_id: <%= ActiveRecord::FixtureSet.identify(:seven_iron) %>
+
+weekend_bag_driver:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:driver) %>
+
+weekend_bag_wood_3:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:wood_3) %>
+
+weekend_bag_hybrid_3:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:hybrid_3) %>
+
+weekend_bag_iron_5:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:iron_5) %>
+
+weekend_bag_wedge_52:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:wedge_52) %>
+
+weekend_bag_putter:
+  bag_id: <%= ActiveRecord::FixtureSet.identify(:weekend_bag) %>
+  club_id: <%= ActiveRecord::FixtureSet.identify(:putter) %>

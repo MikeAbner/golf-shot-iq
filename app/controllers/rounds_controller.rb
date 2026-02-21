@@ -27,7 +27,9 @@ class RoundsController < InertiaController
     render inertia: "Rounds/Show", props: {
       round: {
         externalId: round.external_id,
+        playedOn: round.played_on,
         courseName: round.course.name.presence || round.course.external_id,
+        holeCount: round.course.hole_count,
         teeName: round.tee.name
       }
     }

@@ -28,10 +28,12 @@ function startingHole(type) {
 }
 
 export default function RoundShow() {
+  const showShotReorderControls = false
+
   const { round } = usePage().props
   const roundTitle = round.courseName || "Round Entry"
 
-  const [holes, setHoles] = useState([])
+  const [holes, setHoles] = useState(Array.isArray(round.holes) ? round.holes : [])
   const [isAddingHole, setIsAddingHole] = useState(false)
   const [holeErrorMessage, setHoleErrorMessage] = useState("")
 
@@ -39,6 +41,8 @@ export default function RoundShow() {
   const [holesPlayedType, setHolesPlayedType] = useState("")
 
   const [activeShotHoleNumber, setActiveShotHoleNumber] = useState(null)
+  const [editingShotId, setEditingShotId] = useState(null)
+  const [quickEditStep, setQuickEditStep] = useState(null)
   const [shotModalStep, setShotModalStep] = useState(1)
   const [shotErrorMessage, setShotErrorMessage] = useState("")
   const [lieTypes, setLieTypes] = useState([])
@@ -58,6 +62,10 @@ export default function RoundShow() {
   const [selectedShotOutcomeId, setSelectedShotOutcomeId] = useState("")
   const [selectedShotResultId, setSelectedShotResultId] = useState("")
   const [isLoadingShotOptions, setIsLoadingShotOptions] = useState(false)
+  const [isSavingShot, setIsSavingShot] = useState(false)
+  const [deletingShotId, setDeletingShotId] = useState(null)
+  const [isReorderingShots, setIsReorderingShots] = useState(false)
+  const isQuickEditMode = editingShotId !== null && quickEditStep !== null
 
   const holeOptions = useMemo(() => {
     if (round.holeCount === 9) {
@@ -91,6 +99,24 @@ export default function RoundShow() {
       }))
       .filter((group) => group.clubs.length > 0)
   }, [clubs])
+
+  const selectedClub = useMemo(
+    () => clubs.find((club) => String(club.id) === selectedClubId) || null,
+    [clubs, selectedClubId]
+  )
+  const isPutterShot = selectedClub?.clubTypeName === "Putter"
+  const fullSwingTypeId = useMemo(() => {
+    const fullSwing = swingTypes.find((swingType) => swingType.name.toLowerCase() === "full")
+    return fullSwing ? String(fullSwing.id) : ""
+  }, [swingTypes])
+  const visibleContactTypes = useMemo(() => {
+    if (!isPutterShot) {
+      return contactTypes
+    }
+
+    const putterContactNames = [ "center", "heel", "toe" ]
+    return contactTypes.filter((contactType) => putterContactNames.includes(contactType.name.toLowerCase()))
+  }, [contactTypes, isPutterShot])
 
   const maxCourseHoles = round.holeCount === 9 ? 9 : 18
   const showAddHoleButton = holes.length < maxCourseHoles && !showHoleTypePrompt
@@ -157,21 +183,26 @@ export default function RoundShow() {
       number: payload.data.holeNumber,
       par: payload.data.par,
       yardage: payload.data.yardage,
-      measurementType: payload.data.measurementType
+      measurementType: payload.data.measurementType,
+      shots: []
     }
   }
 
-  async function openAddShotModal(holeNumber) {
+  async function openAddShotModal(holeNumber, shot = null, options = {}) {
+    const targetStep = options.quickEditStep || null
+
     setActiveShotHoleNumber(holeNumber)
-    setShotModalStep(1)
-    setSelectedLieTypeId("")
-    setSelectedClubId("")
-    setSelectedSwingTypeId("")
-    setSelectedContactTypeId("")
-    setSelectedLaunchDirectionId("")
-    setSelectedBallFlightId("")
-    setSelectedShotOutcomeId("")
-    setSelectedShotResultId("")
+    setEditingShotId(shot ? shot.id : null)
+    setQuickEditStep(targetStep)
+    setShotModalStep(targetStep || 1)
+    setSelectedLieTypeId(shot?.lieTypeId ? String(shot.lieTypeId) : "")
+    setSelectedClubId(shot?.clubId ? String(shot.clubId) : "")
+    setSelectedSwingTypeId(shot?.swingTypeId ? String(shot.swingTypeId) : "")
+    setSelectedContactTypeId(shot?.contactTypeId ? String(shot.contactTypeId) : "")
+    setSelectedLaunchDirectionId(shot?.launchDirectionId ? String(shot.launchDirectionId) : "")
+    setSelectedBallFlightId(shot?.ballFlightId ? String(shot.ballFlightId) : "")
+    setSelectedShotOutcomeId(shot?.shotOutcomeId ? String(shot.shotOutcomeId) : "")
+    setSelectedShotResultId(shot?.shotResultId ? String(shot.shotResultId) : "")
     setShotErrorMessage("")
     setIsLoadingShotOptions(true)
 
@@ -203,6 +234,8 @@ export default function RoundShow() {
 
   function closeAddShotModal() {
     setActiveShotHoleNumber(null)
+    setEditingShotId(null)
+    setQuickEditStep(null)
     setShotModalStep(1)
     setShotErrorMessage("")
   }
@@ -359,43 +392,303 @@ export default function RoundShow() {
     return Array.isArray(payload.data?.shotResults) ? payload.data.shotResults : []
   }
 
-  function handleShotModalNext() {
+  async function saveShot(overrides = {}) {
+    if (activeShotHoleNumber === null || isSavingShot) {
+      return
+    }
+
+    setIsSavingShot(true)
+    setShotErrorMessage("")
+
+    try {
+      const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content") || ""
+      const isEditingShot = editingShotId !== null
+      const endpointPath = isEditingShot
+        ? `/rounds/${encodeURIComponent(round.externalId)}/shots/${encodeURIComponent(editingShotId)}`
+        : `/rounds/${encodeURIComponent(round.externalId)}/shots`
+      const response = await fetch(endpointPath, {
+        method: isEditingShot ? "PATCH" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "X-CSRF-Token": csrfToken
+        },
+        body: JSON.stringify({
+          hole_number: activeShotHoleNumber,
+          lie_type_id: overrides.lie_type_id || selectedLieTypeId,
+          club_id: overrides.club_id || selectedClubId,
+          swing_type_id: overrides.swing_type_id || selectedSwingTypeId || (isPutterShot ? fullSwingTypeId : ""),
+          contact_type_id: overrides.contact_type_id || selectedContactTypeId,
+          launch_direction_id: overrides.launch_direction_id || selectedLaunchDirectionId,
+          ball_flight_id: overrides.ball_flight_id || selectedBallFlightId,
+          shot_outcome_id: overrides.shot_outcome_id || selectedShotOutcomeId,
+          shot_result_id: overrides.shot_result_id || selectedShotResultId
+        })
+      })
+
+      if (!response.ok) {
+        throw new Error("Could not save shot.")
+      }
+
+      const payload = await response.json()
+      if (payload.status !== "success" || !payload.data?.shot) {
+        throw new Error("Could not save shot.")
+      }
+
+      const savedShot = payload.data.shot
+
+      setHoles((currentHoles) =>
+        currentHoles.map((hole) => {
+          if (hole.number !== activeShotHoleNumber) {
+            return hole
+          }
+
+          const existingShots = Array.isArray(hole.shots) ? hole.shots : []
+
+          return {
+            ...hole,
+            shots: editingShotId === null
+              ? [ ...existingShots, savedShot ]
+              : existingShots.map((existingShot) => (existingShot.id === savedShot.id ? savedShot : existingShot))
+          }
+        })
+      )
+      closeAddShotModal()
+    } catch {
+      setShotErrorMessage("Could not save shot. Please try again.")
+    } finally {
+      setIsSavingShot(false)
+    }
+  }
+
+  function isPutterShotEntry(shot) {
+    const clubLabel = shot.clubName ? shot.clubName.toLowerCase() : ""
+    return clubLabel === "p" || clubLabel === "putter"
+  }
+
+  function shotAttributes(shot) {
+    const putterShot = isPutterShotEntry(shot)
+    const attributes = [
+      { key: "lie", value: shot.lieTypeName, step: 1 },
+      { key: "club", value: shot.clubName, step: 2 },
+      { key: "swing", value: putterShot ? null : shot.swingTypeName, step: 3 },
+      { key: "contact", value: shot.contactTypeName, step: 4 },
+      { key: "launch", value: shot.launchDirectionName, step: 5 },
+      { key: "ball-flight", value: putterShot ? null : shot.ballFlightName, step: 6 },
+      { key: "outcome", value: shot.shotOutcomeName, step: 7 },
+      { key: "result", value: shot.shotResultName, step: 8 }
+    ]
+
+    return attributes.filter((attribute) => typeof attribute.value === "string" && attribute.value.length > 0)
+  }
+
+  function canSaveCurrentStep() {
     if (shotModalStep === 1) {
+      return selectedLieTypeId.length > 0
+    }
+
+    if (shotModalStep === 2) {
+      return selectedClubId.length > 0
+    }
+
+    if (shotModalStep === 3) {
+      return selectedSwingTypeId.length > 0
+    }
+
+    if (shotModalStep === 4) {
+      return selectedContactTypeId.length > 0
+    }
+
+    if (shotModalStep === 5) {
+      return selectedLaunchDirectionId.length > 0
+    }
+
+    if (shotModalStep === 6) {
+      return selectedBallFlightId.length > 0
+    }
+
+    if (shotModalStep === 7) {
+      return selectedShotOutcomeId.length > 0
+    }
+
+    if (shotModalStep === 8) {
+      return selectedShotResultId.length > 0
+    }
+
+    return false
+  }
+
+  async function deleteShot(holeNumber, shotId) {
+    if (isSavingShot || deletingShotId !== null || isReorderingShots) {
+      return
+    }
+
+    const shouldDelete = window.confirm("Delete this shot?")
+    if (!shouldDelete) {
+      return
+    }
+
+    setDeletingShotId(shotId)
+
+    try {
+      setHoleErrorMessage("")
+      const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content") || ""
+      const response = await fetch(`/rounds/${encodeURIComponent(round.externalId)}/shots/${encodeURIComponent(shotId)}`, {
+        method: "DELETE",
+        headers: {
+          Accept: "application/json",
+          "X-CSRF-Token": csrfToken
+        }
+      })
+
+      if (!response.ok) {
+        throw new Error("Could not delete shot.")
+      }
+
+      const payload = await response.json()
+      if (payload.status !== "success") {
+        throw new Error("Could not delete shot.")
+      }
+
+      setHoles((currentHoles) =>
+        currentHoles.map((hole) => {
+          if (hole.number !== holeNumber) {
+            return hole
+          }
+
+          const remainingShots = (Array.isArray(hole.shots) ? hole.shots : []).filter((shot) => shot.id !== shotId)
+          const renumberedShots = remainingShots.map((shot, index) => ({ ...shot, shotNumber: index + 1 }))
+          return { ...hole, shots: renumberedShots }
+        })
+      )
+    } catch {
+      setHoleErrorMessage("Could not delete shot. Please try again.")
+    } finally {
+      setDeletingShotId(null)
+    }
+  }
+
+  function moveShotInList(currentShots, fromIndex, toIndex) {
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= currentShots.length || toIndex >= currentShots.length || fromIndex === toIndex) {
+      return currentShots
+    }
+
+    const nextShots = [ ...currentShots ]
+    const [movedShot] = nextShots.splice(fromIndex, 1)
+    nextShots.splice(toIndex, 0, movedShot)
+
+    return nextShots.map((shot, index) => ({ ...shot, shotNumber: index + 1 }))
+  }
+
+  async function persistShotOrder(holeNumber, shotIds) {
+    const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content") || ""
+    const response = await fetch(`/rounds/${encodeURIComponent(round.externalId)}/shot-order`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-CSRF-Token": csrfToken
+      },
+      body: JSON.stringify({
+        hole_number: holeNumber,
+        shot_ids: shotIds
+      })
+    })
+
+    if (!response.ok) {
+      throw new Error("Could not reorder shots.")
+    }
+
+    const payload = await response.json()
+    if (payload.status !== "success") {
+      throw new Error("Could not reorder shots.")
+    }
+  }
+
+  async function moveShot(holeNumber, shotId, direction) {
+    if (isReorderingShots || isSavingShot || deletingShotId !== null) {
+      return
+    }
+
+    let previousShotsForHole = []
+    let reorderedShotIds = []
+
+    setHoles((currentHoles) =>
+      currentHoles.map((hole) => {
+        if (hole.number !== holeNumber) {
+          return hole
+        }
+
+        const shots = Array.isArray(hole.shots) ? hole.shots : []
+        previousShotsForHole = shots
+
+        const fromIndex = shots.findIndex((shot) => shot.id === shotId)
+        if (fromIndex === -1) {
+          return hole
+        }
+
+        const toIndex = direction === "up" ? fromIndex - 1 : fromIndex + 1
+        const reorderedShots = moveShotInList(shots, fromIndex, toIndex)
+        reorderedShotIds = reorderedShots.map((shot) => shot.id)
+
+        return {
+          ...hole,
+          shots: reorderedShots
+        }
+      })
+    )
+
+    if (reorderedShotIds.length === 0 || reorderedShotIds.join("-") === previousShotsForHole.map((shot) => shot.id).join("-")) {
+      return
+    }
+
+    setIsReorderingShots(true)
+    setHoleErrorMessage("")
+
+    try {
+      await persistShotOrder(holeNumber, reorderedShotIds)
+    } catch {
+      setHoles((currentHoles) =>
+        currentHoles.map((hole) => {
+          if (hole.number !== holeNumber) {
+            return hole
+          }
+
+          return { ...hole, shots: previousShotsForHole }
+        })
+      )
+      setHoleErrorMessage("Could not reorder shots. Please try again.")
+    } finally {
+      setIsReorderingShots(false)
+    }
+  }
+
+  function handleStepBack() {
+    if (isSavingShot) {
+      return
+    }
+
+    if (shotModalStep === 1) {
+      closeAddShotModal()
+      return
+    }
+
+    if (isPutterShot && shotModalStep === 4) {
       setShotModalStep(2)
       return
     }
 
-    if (shotModalStep === 2) {
-      setShotModalStep(3)
-      return
-    }
-
-    if (shotModalStep === 3) {
-      setShotModalStep(4)
-      return
-    }
-
-    if (shotModalStep === 4) {
+    if (isPutterShot && shotModalStep === 7) {
       setShotModalStep(5)
       return
     }
 
-    if (shotModalStep === 5) {
-      setShotModalStep(6)
-      return
-    }
-
-    if (shotModalStep === 6) {
+    if (isPutterShot && shotModalStep === 8) {
       setShotModalStep(7)
       return
     }
 
-    if (shotModalStep === 7) {
-      setShotModalStep(8)
-      return
-    }
-
-    closeAddShotModal()
+    setShotModalStep((currentStep) => currentStep - 1)
   }
 
   return (
@@ -463,15 +756,84 @@ export default function RoundShow() {
               <section key={hole.number} className="card rounded-none border border-base-content/15 bg-base-100">
                 <div className="card-body gap-4">
                   <h2 className="card-title text-2xl">
-                    Hole {hole.number} - Par {hole.par || "-"} - {hole.yardage || "-"} {measurementLabel}
+                    Hole {hole.number} - Par {hole.par || "-"} - {hole.yardage || "-"} {measurementLabel} - Score {Array.isArray(hole.shots) ? hole.shots.length : 0}
                   </h2>
 
                   <div className="space-y-3">
-                    <h3 className="text-lg font-semibold">Shots</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-lg font-semibold">Shots</h3>
+                      {isReorderingShots ? (
+                        <span className="inline-flex items-center gap-1 text-xs text-base-content/70">
+                          <span className="loading loading-spinner loading-xs" aria-hidden="true" />
+                          Saving order...
+                        </span>
+                      ) : null}
+                    </div>
+                    {Array.isArray(hole.shots) && hole.shots.length > 0 ? (
+                      <div className="space-y-2">
+                        {hole.shots.map((shot, index) => (
+                          <article key={shot.id} className="border border-base-content/15 p-3">
+                            <header className="flex items-center justify-between gap-3">
+                              <h4 className="font-semibold">Shot {shot.shotNumber}</h4>
+                              <div className="flex items-center gap-1">
+                                {showShotReorderControls && index > 0 ? (
+                                  <button
+                                    type="button"
+                                    className="link text-xs text-base-content/70 hover:text-base-content"
+                                    onClick={() => moveShot(hole.number, shot.id, "up")}
+                                    disabled={isSavingShot || deletingShotId !== null || isReorderingShots}
+                                  >
+                                    Move Up
+                                  </button>
+                                ) : null}
+                                {showShotReorderControls && index < hole.shots.length - 1 ? (
+                                  <button
+                                    type="button"
+                                    className="link text-xs text-base-content/70 hover:text-base-content"
+                                    onClick={() => moveShot(hole.number, shot.id, "down")}
+                                    disabled={isSavingShot || deletingShotId !== null || isReorderingShots}
+                                  >
+                                    Move Down
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs rounded-none px-2"
+                                  onClick={() => deleteShot(hole.number, shot.id)}
+                                  disabled={deletingShotId !== null || isSavingShot || isReorderingShots}
+                                  aria-label="Delete shot"
+                                  title="Delete shot"
+                                >
+                                  {deletingShotId === shot.id ? "..." : "X"}
+                                </button>
+                              </div>
+                            </header>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/80">
+                              {shotAttributes(shot).map((attribute, index, attributes) => (
+                                <span key={`${shot.id}-${attribute.key}`} className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    className="link text-base-content/80 hover:text-base-content"
+                                    onClick={() => openAddShotModal(hole.number, shot, { quickEditStep: attribute.step })}
+                                    disabled={isSavingShot}
+                                  >
+                                    {attribute.value}
+                                  </button>
+                                  {index < attributes.length - 1 ? <span className="text-base-content/40">-</span> : null}
+                                </span>
+                              ))}
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-base-content/70">No shots added yet.</p>
+                    )}
                     <button
                       type="button"
                       className="btn btn-primary rounded-none"
                       onClick={() => openAddShotModal(hole.number)}
+                      disabled={isSavingShot}
                     >
                       Add Shot
                     </button>
@@ -498,8 +860,8 @@ export default function RoundShow() {
         <div className="modal modal-open" role="dialog" aria-modal="true">
           <div className="modal-box max-w-lg rounded-none">
             <div className="mb-4 flex items-start justify-between gap-3">
-              <h2 className="text-xl font-semibold">Add Shot - Hole {activeShotHoleNumber}</h2>
-              <button type="button" className="btn btn-ghost btn-sm rounded-none" onClick={closeAddShotModal}>
+              <h2 className="text-xl font-semibold">{editingShotId ? "Edit Shot" : "Add Shot"} - Hole {activeShotHoleNumber}</h2>
+              <button type="button" className="btn btn-ghost btn-sm rounded-none" onClick={closeAddShotModal} disabled={isSavingShot}>
                 X
               </button>
             </div>
@@ -529,21 +891,27 @@ export default function RoundShow() {
                             className="sr-only"
                             value={lieType.id}
                             checked={selectedLieTypeId === String(lieType.id)}
-                            onChange={(event) => setSelectedLieTypeId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedLieTypeId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(2)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{lieType.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions justify-end">
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedLieTypeId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -574,7 +942,25 @@ export default function RoundShow() {
                                     className="sr-only"
                                     value={club.id}
                                     checked={selectedClubId === String(club.id)}
-                                    onChange={(event) => setSelectedClubId(event.target.value)}
+                                    onChange={(event) => {
+                                      const selectedId = event.target.value
+                                      const selectedClubOption = clubs.find((clubOption) => String(clubOption.id) === selectedId)
+                                      const selectedIsPutter = selectedClubOption?.clubTypeName === "Putter"
+
+                                      setSelectedClubId(selectedId)
+                                      if (selectedIsPutter) {
+                                        setSelectedSwingTypeId(fullSwingTypeId)
+                                        setSelectedBallFlightId("")
+                                        if (!isQuickEditMode) {
+                                          setShotModalStep(4)
+                                        }
+                                      } else {
+                                        setSelectedSwingTypeId("")
+                                        if (!isQuickEditMode) {
+                                          setShotModalStep(3)
+                                        }
+                                      }
+                                    }}
                                   />
                                   <p className="font-semibold">{club.shortName || club.name}</p>
                                 </label>
@@ -585,26 +971,20 @@ export default function RoundShow() {
                       </fieldset>
                     )}
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(1)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedClubId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
 
-                {shotModalStep === 3 && (
+                {shotModalStep === 3 && !isPutterShot && (
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">What type of swing did you make?</h3>
                     <fieldset className="space-y-3">
@@ -623,28 +1003,27 @@ export default function RoundShow() {
                             className="sr-only"
                             value={swingType.id}
                             checked={selectedSwingTypeId === String(swingType.id)}
-                            onChange={(event) => setSelectedSwingTypeId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedSwingTypeId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(4)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{swingType.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(2)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedSwingTypeId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -653,7 +1032,7 @@ export default function RoundShow() {
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">Where on the clubface did you strike the ball?</h3>
                     <fieldset className="space-y-3">
-                      {contactTypes.map((contactType) => (
+                      {visibleContactTypes.map((contactType) => (
                         <label
                           key={contactType.id}
                           className={`block cursor-pointer border p-4 transition-colors ${
@@ -668,28 +1047,27 @@ export default function RoundShow() {
                             className="sr-only"
                             value={contactType.id}
                             checked={selectedContactTypeId === String(contactType.id)}
-                            onChange={(event) => setSelectedContactTypeId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedContactTypeId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(5)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{contactType.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(3)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedContactTypeId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -713,33 +1091,32 @@ export default function RoundShow() {
                             className="sr-only"
                             value={launchDirection.id}
                             checked={selectedLaunchDirectionId === String(launchDirection.id)}
-                            onChange={(event) => setSelectedLaunchDirectionId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedLaunchDirectionId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(isPutterShot ? 7 : 6)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{launchDirection.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(4)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedLaunchDirectionId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
 
-                {shotModalStep === 6 && (
+                {shotModalStep === 6 && !isPutterShot && (
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">What was the ball flight?</h3>
                     <fieldset className="space-y-3">
@@ -758,28 +1135,27 @@ export default function RoundShow() {
                             className="sr-only"
                             value={ballFlight.id}
                             checked={selectedBallFlightId === String(ballFlight.id)}
-                            onChange={(event) => setSelectedBallFlightId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedBallFlightId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(7)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{ballFlight.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(5)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedBallFlightId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -803,28 +1179,27 @@ export default function RoundShow() {
                             className="sr-only"
                             value={shotOutcome.id}
                             checked={selectedShotOutcomeId === String(shotOutcome.id)}
-                            onChange={(event) => setSelectedShotOutcomeId(event.target.value)}
+                            onChange={(event) => {
+                              setSelectedShotOutcomeId(event.target.value)
+                              if (!isQuickEditMode) {
+                                setShotModalStep(8)
+                              }
+                            }}
                           />
                           <p className="font-semibold">{shotOutcome.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(6)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedShotOutcomeId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -848,28 +1223,30 @@ export default function RoundShow() {
                             className="sr-only"
                             value={shotResult.id}
                             checked={selectedShotResultId === String(shotResult.id)}
-                            onChange={(event) => setSelectedShotResultId(event.target.value)}
+                            onChange={(event) => {
+                              const selectedValue = event.target.value
+                              setSelectedShotResultId(selectedValue)
+                              if (isQuickEditMode) {
+                                return
+                              }
+
+                              saveShot({ shot_result_id: selectedValue })
+                            }}
                           />
                           <p className="font-semibold">{shotResult.name}</p>
                         </label>
                       ))}
                     </fieldset>
                     <div className="card-actions items-center justify-between">
-                      <button
-                        type="button"
-                        className="link text-base-content/70 hover:text-base-content"
-                        onClick={() => setShotModalStep(7)}
-                      >
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-primary rounded-none"
-                        disabled={selectedShotResultId.length === 0}
-                        onClick={handleShotModalNext}
-                      >
-                        Next
-                      </button>
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -877,7 +1254,7 @@ export default function RoundShow() {
             )}
           </div>
           <div className="modal-backdrop">
-            <button type="button" onClick={closeAddShotModal}>
+            <button type="button" onClick={closeAddShotModal} disabled={isSavingShot}>
               close
             </button>
           </div>

@@ -20,6 +20,10 @@ Rails.application.routes.draw do
   get "rounds/new/tee-select", to: "course_tees#show", as: :round_tee_select
   get "rounds/:external_id/hole-tee", to: "holes_tees#show", as: :round_hole_tee
   get "rounds/:external_id/bag-clubs", to: "bag_clubs#show", as: :round_bag_clubs
+  post "rounds/:external_id/shots", to: "round_shots#create", as: :round_shots
+  patch "rounds/:external_id/shots/:id", to: "round_shots#update", as: :round_shot
+  delete "rounds/:external_id/shots/:id", to: "round_shots#destroy"
+  patch "rounds/:external_id/shot-order", to: "round_shots#reorder", as: :round_shot_order
   get "lie-types", to: "lie_types#index", as: :lie_types
   get "swing-types", to: "swing_types#index", as: :swing_types
   get "contact-types", to: "contact_types#index", as: :contact_types

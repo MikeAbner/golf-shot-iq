@@ -139,6 +139,126 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ "Dr", "3w", "3h", "5i", "7i", "52w", "P" ], response.parsed_body["data"]["clubs"].map { |club| club["shortName"] }
   end
 
+  test "create shot endpoint stores shot report and returns saved shot" do
+    sign_in_existing_user
+
+    assert_difference "ShotReport.count", 1 do
+      post round_shots_path(rounds(:existing_round).external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:seven_iron).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id
+      }, as: :json
+    end
+
+    assert_response :created
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal 2, response.parsed_body["data"]["shot"]["shotNumber"]
+    assert_equal "7i", response.parsed_body["data"]["shot"]["clubName"]
+    assert_equal "Good", response.parsed_body["data"]["shot"]["shotResultName"]
+  end
+
+  test "update shot endpoint updates an existing shot report" do
+    sign_in_existing_user
+
+    patch round_shot_path(rounds(:existing_round).external_id, shot_reports(:opening_shot).id), params: {
+      lie_type_id: lie_types(:fairway).id,
+      club_id: clubs(:driver).id,
+      swing_type_id: swing_types(:full).id,
+      contact_type_id: contact_types(:center).id,
+      launch_direction_id: launch_directions(:straight).id,
+      ball_flight_id: ball_flights(:draw).id,
+      shot_outcome_id: shot_outcomes(:green).id,
+      shot_result_id: shot_results(:good).id
+    }, as: :json
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal shot_reports(:opening_shot).id, response.parsed_body["data"]["shot"]["id"]
+    assert_equal "Dr", response.parsed_body["data"]["shot"]["clubName"]
+  end
+
+  test "delete shot endpoint removes shot report" do
+    sign_in_existing_user
+
+    second_shot = nil
+    assert_difference "ShotReport.count", 1 do
+      post round_shots_path(rounds(:existing_round).external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:driver).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id
+      }, as: :json
+      second_shot = ShotReport.order(:id).last
+    end
+
+    assert_difference "ShotReport.count", -1 do
+      delete round_shot_path(rounds(:existing_round).external_id, shot_reports(:opening_shot).id), as: :json
+    end
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal shot_reports(:opening_shot).id, response.parsed_body["data"]["shotId"]
+
+    second_shot.reload
+    assert_equal 1, second_shot.shot_number
+  end
+
+  test "reorder shot endpoint updates shot order for a hole" do
+    sign_in_existing_user
+
+    second_shot = nil
+    assert_difference "ShotReport.count", 1 do
+      post round_shots_path(rounds(:existing_round).external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:driver).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id
+      }, as: :json
+      second_shot = ShotReport.order(:id).last
+    end
+
+    patch round_shot_order_path(rounds(:existing_round).external_id), params: {
+      hole_number: 1,
+      shot_ids: [ second_shot.id, shot_reports(:opening_shot).id ]
+    }, as: :json
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+
+    shot_reports(:opening_shot).reload
+    second_shot.reload
+    assert_equal 2, shot_reports(:opening_shot).shot_number
+    assert_equal 1, second_shot.shot_number
+  end
+
+  test "round show includes persisted holes and shots in inertia props" do
+    sign_in_existing_user
+
+    get round_path(rounds(:existing_round).external_id)
+
+    assert_response :success
+    assert_includes @response.body, "\"holes\":[{"
+    assert_includes @response.body, "\"number\":1"
+    assert_includes @response.body, "\"shotNumber\":1"
+    assert_includes @response.body, "\"clubName\":\"7i\""
+  end
+
   test "round routes require authentication" do
     get new_round_path
     assert_redirected_to sign_in_path
@@ -153,6 +273,18 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to sign_in_path
 
     get round_bag_clubs_path(rounds(:existing_round).external_id)
+    assert_redirected_to sign_in_path
+
+    post round_shots_path(rounds(:existing_round).external_id)
+    assert_redirected_to sign_in_path
+
+    patch round_shot_path(rounds(:existing_round).external_id, shot_reports(:opening_shot).id)
+    assert_redirected_to sign_in_path
+
+    delete round_shot_path(rounds(:existing_round).external_id, shot_reports(:opening_shot).id)
+    assert_redirected_to sign_in_path
+
+    patch round_shot_order_path(rounds(:existing_round).external_id)
     assert_redirected_to sign_in_path
 
     get lie_types_path

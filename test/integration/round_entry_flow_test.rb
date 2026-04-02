@@ -1,4 +1,6 @@
 require "test_helper"
+require "cgi"
+require "json"
 
 class RoundEntryFlowTest < ActionDispatch::IntegrationTest
   test "dashboard includes add round button when signed in" do
@@ -9,6 +11,35 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes @response.body, "\"component\":\"App/Show\""
     assert_includes @response.body, new_round_path
+  end
+
+  test "dashboard lists entered rounds in reverse played-on order" do
+    sign_in_existing_user
+
+    Round.create!(
+      user: users(:existing_user),
+      course: courses(:pebble),
+      tee: tees(:blue_tee),
+      bag: bags(:weekend_bag),
+      tee_type: "mens",
+      played_on: Date.new(2026, 1, 15)
+    )
+    Round.create!(
+      user: users(:existing_user),
+      course: courses(:pebble),
+      tee: tees(:white_tee),
+      bag: bags(:weekend_bag),
+      tee_type: "mens",
+      played_on: Date.new(2026, 3, 20)
+    )
+
+    get app_path
+    assert_response :success
+
+    page_payload = inertia_page_payload
+    rounds = page_payload["props"]["rounds"]
+
+    assert_equal [ "2026-03-20", "2026-01-15" ], rounds.map { |round| round["playedOn"] }.take(2)
   end
 
   test "new round flow allows frontend step navigation with backend data fetches and round creation" do
@@ -87,6 +118,88 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_equal "success", response.parsed_body["status"]
     assert_equal [ 1 ], response.parsed_body["data"]["holeNumbers"]
     assert_equal 6, created_round.hole_reports.joins(:hole).find_by(holes: { name: "1" }).score
+  end
+
+  test "round scorecard endpoint removes stale hole reports without shots" do
+    sign_in_existing_user
+
+    second_hole = courses(:pebble).holes.create!(
+      name: "2",
+      mens_par: 4,
+      mens_index: 6,
+      womens_par: 4,
+      womens_index: 8
+    )
+
+    created_round = nil
+    assert_difference "Round.count", 1 do
+      post rounds_path, params: {
+        course_external_id: courses(:pebble).external_id,
+        tee_external_id: tees(:blue_tee).external_id,
+        played_on: "2026-02-01"
+      }
+      created_round = Round.order(:created_at).last
+    end
+
+    assert_difference "HoleReport.count", 2 do
+      patch round_scorecard_path(created_round.external_id), params: {
+        score_entries: [
+          {
+            hole_number: 1,
+            score: 5
+          },
+          {
+            hole_number: 2,
+            score: 6
+          }
+        ]
+      }, as: :json
+      assert_response :success
+    end
+
+    assert_difference "HoleReport.count", -1 do
+      patch round_scorecard_path(created_round.external_id), params: {
+        score_entries: [
+          {
+            hole_number: 1,
+            score: 4
+          }
+        ]
+      }, as: :json
+    end
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal [ 1 ], response.parsed_body["data"]["holeNumbers"]
+    assert_equal 4, created_round.hole_reports.joins(:hole).find_by(holes: { name: "1" }).score
+    assert_nil created_round.hole_reports.find_by(hole_id: second_hole.id)
+  end
+
+  test "round scorecard endpoint preserves hole reports with shots when omitted from score entries" do
+    sign_in_existing_user
+
+    second_hole = courses(:pebble).holes.create!(
+      name: "2",
+      mens_par: 4,
+      mens_index: 6,
+      womens_par: 4,
+      womens_index: 8
+    )
+    rounds(:existing_round).hole_reports.create!(hole: second_hole, score: 5)
+
+    patch round_scorecard_path(rounds(:existing_round).external_id), params: {
+      score_entries: [
+        {
+          hole_number: 2,
+          score: 5
+        }
+      ]
+    }, as: :json
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal [ 2 ], response.parsed_body["data"]["holeNumbers"]
+    assert_equal 1, hole_reports(:existing_hole_report).reload.score
   end
 
   test "lie types endpoint returns lie type options" do
@@ -439,5 +552,10 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
       }
     }
     assert_redirected_to app_path
+  end
+
+  def inertia_page_payload
+    encoded_payload = @response.body.match(/data-page="([^"]+)"/)[1]
+    JSON.parse(CGI.unescapeHTML(encoded_payload))
   end
 end

@@ -24,11 +24,28 @@ class RoundScorecardsController < InertiaController
     end
 
     ActiveRecord::Base.transaction do
+      existing_hole_reports = round.hole_reports.lock.includes(:shot_reports).to_a
+      existing_hole_reports_by_hole_id = existing_hole_reports.index_by(&:hole_id)
+      submitted_hole_ids = []
+
       score_entries.each do |entry|
         hole = holes_by_number[entry[:hole_number]]
-        hole_report = round.hole_reports.lock.find_or_initialize_by(hole: hole)
+        submitted_hole_ids << hole.id
+        hole_report = existing_hole_reports_by_hole_id[hole.id] || round.hole_reports.build(hole: hole)
         hole_report.score = entry[:score]
         hole_report.save!
+      end
+
+      stale_hole_reports = existing_hole_reports.reject { |hole_report| submitted_hole_ids.include?(hole_report.hole_id) }
+      stale_hole_reports.each do |hole_report|
+        shot_count = hole_report.shot_reports.length
+        if shot_count > 0
+          if hole_report.score != shot_count
+            hole_report.update!(score: shot_count)
+          end
+        else
+          hole_report.destroy!
+        end
       end
     end
 

@@ -25,11 +25,30 @@ class RoundShotsController < InertiaController
     ActiveRecord::Base.transaction do
       hole_report = round.hole_reports.lock.find_or_initialize_by(hole: hole)
       next_shot_number = hole_report.persisted? ? hole_report.shot_reports.maximum(:shot_number).to_i + 1 : 1
+      existing_score = hole_report.score.to_i
+      score_limit = existing_score > 0 ? existing_score : next_shot_number
 
-      hole_report.score = next_shot_number
+      if next_shot_number > score_limit && !allow_score_increase?
+        render json: {
+          status: "fail",
+          data: {
+            score: [ "would change and requires confirmation" ],
+            requiresScoreIncreaseConfirmation: true,
+            currentScore: score_limit,
+            nextScore: next_shot_number
+          }
+        }, status: :unprocessable_content
+        raise ActiveRecord::Rollback
+      end
+
+      hole_report.score = next_shot_number > score_limit ? next_shot_number : score_limit
       hole_report.save!
 
       shot_report = hole_report.shot_reports.create!(shot_create_params.merge(shot_number: next_shot_number))
+    end
+
+    if shot_report.nil?
+      return
     end
 
     render json: {
@@ -156,8 +175,13 @@ class RoundShotsController < InertiaController
       :launch_direction_id,
       :ball_flight_id,
       :shot_outcome_id,
-      :shot_result_id
+      :shot_result_id,
+      :mental_focus_id
     )
+  end
+
+  def allow_score_increase?
+    ActiveModel::Type::Boolean.new.cast(params[:allow_score_increase])
   end
 
   def shot_payload(shot_report)
@@ -179,7 +203,9 @@ class RoundShotsController < InertiaController
       shotOutcomeId: shot_report.shot_outcome_id,
       shotOutcomeName: shot_report.shot_outcome&.name,
       shotResultId: shot_report.shot_result_id,
-      shotResultName: shot_report.shot_result&.name
+      shotResultName: shot_report.shot_result&.name,
+      mentalFocusId: shot_report.mental_focus_id,
+      mentalFocusName: shot_report.mental_focus&.name
     }
   end
 end

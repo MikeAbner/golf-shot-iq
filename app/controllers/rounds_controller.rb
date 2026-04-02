@@ -25,10 +25,24 @@ class RoundsController < InertiaController
     round = current_user.rounds.includes(
       :course,
       :tee,
-      hole_reports: [ :hole, { shot_reports: [ :club, :swing_type, :lie_type, :contact_type, :launch_direction, :ball_flight, :shot_outcome, :shot_result ] } ]
+      hole_reports: [ :hole, { shot_reports: [ :club, :swing_type, :lie_type, :contact_type, :launch_direction, :ball_flight, :shot_outcome, :shot_result, :mental_focus ] } ]
     ).find_by!(external_id: params[:external_id])
-    tee_lengths = HolesTee.where(tee_id: round.tee_id, hole_id: round.hole_reports.map(&:hole_id)).pluck(:hole_id, :length).to_h
+    course_holes = round.course.holes.to_a
+    holes_by_number = course_holes.index_by { |hole| hole.name.to_i }
+    tee_lengths = HolesTee.where(tee_id: round.tee_id, hole_id: course_holes.map(&:id)).pluck(:hole_id, :length).to_h
+    hole_reports_by_number = round.hole_reports.index_by { |hole_report| hole_report.hole.name.to_i }
     ordered_hole_reports = round.hole_reports.sort_by { |hole_report| hole_report.hole.name.to_i }
+    scorecard_holes = (1..round.course.hole_count).map do |hole_number|
+      hole = holes_by_number[hole_number]
+      hole_report = hole_reports_by_number[hole_number]
+
+      {
+        number: hole_number,
+        par: hole.present? ? par_for(round, hole) : nil,
+        yardage: hole.present? ? tee_lengths[hole.id] : nil,
+        score: hole_report&.score
+      }
+    end
 
     render inertia: "Rounds/Show", props: {
       round: {
@@ -38,6 +52,7 @@ class RoundsController < InertiaController
         holeCount: round.course.hole_count,
         teeName: round.tee.name,
         measurementType: round.course.measurement_type,
+        scorecardHoles: scorecard_holes,
         holes: ordered_hole_reports.map do |hole_report|
           {
             number: hole_report.hole.name.to_i,
@@ -63,7 +78,9 @@ class RoundsController < InertiaController
                 shotOutcomeId: shot_report.shot_outcome_id,
                 shotOutcomeName: shot_report.shot_outcome&.name,
                 shotResultId: shot_report.shot_result_id,
-                shotResultName: shot_report.shot_result&.name
+                shotResultName: shot_report.shot_result&.name,
+                mentalFocusId: shot_report.mental_focus_id,
+                mentalFocusName: shot_report.mental_focus&.name
               }
             end
           }

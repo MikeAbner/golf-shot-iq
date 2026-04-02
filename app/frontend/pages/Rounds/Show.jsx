@@ -19,12 +19,62 @@ function formatPlayedOn(playedOn) {
   })
 }
 
-function startingHole(type) {
-  if (type === "back9") {
-    return 10
+function scorecardInitialValues(scorecardHoles, persistedHoles) {
+  const initialValues = {}
+
+  scorecardHoles.forEach((hole) => {
+    const persistedHole = persistedHoles.find((persisted) => persisted.number === hole.number)
+    const scoreFromShots = Array.isArray(persistedHole?.shots) ? persistedHole.shots.length : 0
+    const score = hole.score || scoreFromShots
+    initialValues[String(hole.number)] = score > 0 ? String(score) : ""
+  })
+
+  return initialValues
+}
+
+function positiveScoreHoleNumbers(scorecardScores) {
+  return Object.entries(scorecardScores)
+    .filter(([, score]) => {
+      if (!score) {
+        return false
+      }
+
+      const parsedScore = Number.parseInt(score, 10)
+      return Number.isInteger(parsedScore) && parsedScore > 0
+    })
+    .map(([holeNumber]) => Number.parseInt(holeNumber, 10))
+    .sort((a, b) => a - b)
+}
+
+function splitNine(scorecardHoles) {
+  return {
+    frontNine: scorecardHoles.filter((hole) => hole.number <= 9),
+    backNine: scorecardHoles.filter((hole) => hole.number >= 10 && hole.number <= 18)
+  }
+}
+
+function totalFor(holes, key) {
+  return holes.reduce((sum, hole) => {
+    const value = hole[key]
+    if (typeof value !== "number") {
+      return sum
+    }
+
+    return sum + value
+  }, 0)
+}
+
+function scoreDeltaLabel(score, par) {
+  const delta = score - par
+  if (delta > 0) {
+    return `+${delta}`
   }
 
-  return 1
+  if (delta < 0) {
+    return `${delta}`
+  }
+
+  return "E"
 }
 
 export default function RoundShow() {
@@ -32,13 +82,13 @@ export default function RoundShow() {
 
   const { round } = usePage().props
   const roundTitle = round.courseName || "Round Entry"
-
-  const [holes, setHoles] = useState(Array.isArray(round.holes) ? round.holes : [])
-  const [isAddingHole, setIsAddingHole] = useState(false)
+  const initialHoles = Array.isArray(round.holes) ? round.holes : []
+  const scorecardHoles = Array.isArray(round.scorecardHoles) ? round.scorecardHoles : []
+  const [holes, setHoles] = useState(initialHoles)
+  const [scorecardScores, setScorecardScores] = useState(scorecardInitialValues(scorecardHoles, initialHoles))
+  const [isApplyingScorecard, setIsApplyingScorecard] = useState(false)
+  const [hasAppliedScorecard, setHasAppliedScorecard] = useState(initialHoles.length > 0)
   const [holeErrorMessage, setHoleErrorMessage] = useState("")
-
-  const [showHoleTypePrompt, setShowHoleTypePrompt] = useState(false)
-  const [holesPlayedType, setHolesPlayedType] = useState("")
 
   const [activeShotHoleNumber, setActiveShotHoleNumber] = useState(null)
   const [editingShotId, setEditingShotId] = useState(null)
@@ -53,6 +103,7 @@ export default function RoundShow() {
   const [ballFlights, setBallFlights] = useState([])
   const [shotOutcomes, setShotOutcomes] = useState([])
   const [shotResults, setShotResults] = useState([])
+  const [mentalFocuses, setMentalFocuses] = useState([])
   const [selectedLieTypeId, setSelectedLieTypeId] = useState("")
   const [selectedClubId, setSelectedClubId] = useState("")
   const [selectedSwingTypeId, setSelectedSwingTypeId] = useState("")
@@ -61,27 +112,13 @@ export default function RoundShow() {
   const [selectedBallFlightId, setSelectedBallFlightId] = useState("")
   const [selectedShotOutcomeId, setSelectedShotOutcomeId] = useState("")
   const [selectedShotResultId, setSelectedShotResultId] = useState("")
+  const [selectedMentalFocusId, setSelectedMentalFocusId] = useState("")
   const [isLoadingShotOptions, setIsLoadingShotOptions] = useState(false)
   const [isSavingShot, setIsSavingShot] = useState(false)
+  const [allowScoreIncrease, setAllowScoreIncrease] = useState(false)
   const [deletingShotId, setDeletingShotId] = useState(null)
   const [isReorderingShots, setIsReorderingShots] = useState(false)
   const isQuickEditMode = editingShotId !== null && quickEditStep !== null
-
-  const holeOptions = useMemo(() => {
-    if (round.holeCount === 9) {
-      return [
-        { value: "front9", label: "Front 9" },
-        { value: "other", label: "Other" }
-      ]
-    }
-
-    return [
-      { value: "full18", label: "Full 18" },
-      { value: "front9", label: "Front 9" },
-      { value: "back9", label: "Back 9" },
-      { value: "other", label: "Other" }
-    ]
-  }, [round.holeCount])
 
   const clubGroups = useMemo(() => {
     const groups = [
@@ -117,51 +154,30 @@ export default function RoundShow() {
     const putterContactNames = [ "center", "heel", "toe" ]
     return contactTypes.filter((contactType) => putterContactNames.includes(contactType.name.toLowerCase()))
   }, [contactTypes, isPutterShot])
-
-  const maxCourseHoles = round.holeCount === 9 ? 9 : 18
-  const showAddHoleButton = holes.length < maxCourseHoles && !showHoleTypePrompt
-
-  async function handleAddHoleClick() {
-    if (isAddingHole) {
-      return
+  const { frontNine, backNine } = useMemo(() => splitNine(scorecardHoles), [scorecardHoles])
+  const selectedHoleNumbers = useMemo(() => positiveScoreHoleNumbers(scorecardScores), [scorecardScores])
+  const selectedHoleSet = useMemo(() => new Set(selectedHoleNumbers), [selectedHoleNumbers])
+  const selectedScoreTotal = useMemo(
+    () => selectedHoleNumbers.reduce((sum, holeNumber) => sum + Number.parseInt(scorecardScores[String(holeNumber)] || "0", 10), 0),
+    [scorecardScores, selectedHoleNumbers]
+  )
+  const selectedParTotal = useMemo(
+    () => scorecardHoles.reduce((sum, hole) => (selectedHoleSet.has(hole.number) ? sum + (hole.par || 0) : sum), 0),
+    [scorecardHoles, selectedHoleSet]
+  )
+  const headerScoreSummary = useMemo(() => {
+    if (!hasAppliedScorecard || selectedHoleNumbers.length === 0) {
+      return null
     }
 
-    if (holes.length === 0) {
-      setShowHoleTypePrompt(true)
-      return
-    }
-
-    const nextHoleNumber = holes[holes.length - 1].number + 1
-    await addHoleSection(nextHoleNumber)
-  }
-
-  async function handleSaveHoleType() {
-    if (holesPlayedType.length === 0 || isAddingHole) {
-      return
-    }
-
-    const firstHoleNumber = startingHole(holesPlayedType)
-    const wasAdded = await addHoleSection(firstHoleNumber)
-    if (wasAdded) {
-      setShowHoleTypePrompt(false)
-    }
-  }
-
-  async function addHoleSection(holeNumber) {
-    setIsAddingHole(true)
-    setHoleErrorMessage("")
-
-    try {
-      const holeDetails = await loadHoleDetails(holeNumber)
-      setHoles((currentHoles) => [ ...currentHoles, holeDetails ])
-      return true
-    } catch {
-      setHoleErrorMessage(`Could not load details for Hole ${holeNumber}.`)
-      return false
-    } finally {
-      setIsAddingHole(false)
-    }
-  }
+    return `${selectedScoreTotal} (${scoreDeltaLabel(selectedScoreTotal, selectedParTotal)})`
+  }, [hasAppliedScorecard, selectedHoleNumbers.length, selectedParTotal, selectedScoreTotal])
+  const selectedHoles = useMemo(
+    () => holes
+      .filter((hole) => selectedHoleNumbers.includes(hole.number))
+      .sort((a, b) => a.number - b.number),
+    [holes, selectedHoleNumbers]
+  )
 
   async function loadHoleDetails(holeNumber) {
     const response = await fetch(`/rounds/${encodeURIComponent(round.externalId)}/hole-tee?hole_number=${holeNumber}`, {
@@ -188,6 +204,77 @@ export default function RoundShow() {
     }
   }
 
+  function handleScoreInputChange(holeNumber, rawValue) {
+    if (rawValue.length === 0) {
+      setScorecardScores((currentScores) => ({ ...currentScores, [String(holeNumber)]: "" }))
+      return
+    }
+
+    const parsedValue = Number.parseInt(rawValue, 10)
+    if (!Number.isInteger(parsedValue)) {
+      return
+    }
+
+    const normalizedValue = Math.max(1, Math.min(parsedValue, 20))
+    setScorecardScores((currentScores) => ({ ...currentScores, [String(holeNumber)]: String(normalizedValue) }))
+  }
+
+  async function persistScorecardSelection() {
+    const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content") || ""
+    const scoreEntries = selectedHoleNumbers.map((holeNumber) => ({
+      hole_number: holeNumber,
+      score: Number.parseInt(scorecardScores[String(holeNumber)] || "0", 10)
+    }))
+
+    const response = await fetch(`/rounds/${encodeURIComponent(round.externalId)}/scorecard`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-CSRF-Token": csrfToken
+      },
+      body: JSON.stringify({
+        score_entries: scoreEntries
+      })
+    })
+
+    if (!response.ok) {
+      throw new Error("Could not save scorecard.")
+    }
+
+    const payload = await response.json()
+    if (payload.status !== "success") {
+      throw new Error("Could not save scorecard.")
+    }
+  }
+
+  async function applyScorecardSelection() {
+    if (selectedHoleNumbers.length === 0 || isApplyingScorecard) {
+      return
+    }
+
+    setIsApplyingScorecard(true)
+    setHoleErrorMessage("")
+
+    try {
+      await persistScorecardSelection()
+      const loadedHolesByNumber = new Map(holes.map((hole) => [hole.number, hole]))
+      const missingHoleNumbers = selectedHoleNumbers.filter((holeNumber) => !loadedHolesByNumber.has(holeNumber))
+      const loadedMissingHoles = await Promise.all(missingHoleNumbers.map((holeNumber) => loadHoleDetails(holeNumber)))
+      loadedMissingHoles.forEach((hole) => loadedHolesByNumber.set(hole.number, hole))
+
+      const orderedSelectedHoles = selectedHoleNumbers
+        .map((holeNumber) => loadedHolesByNumber.get(holeNumber))
+        .filter(Boolean)
+      setHoles(orderedSelectedHoles)
+      setHasAppliedScorecard(true)
+    } catch {
+      setHoleErrorMessage("Could not save scorecard or load selected holes.")
+    } finally {
+      setIsApplyingScorecard(false)
+    }
+  }
+
   async function openAddShotModal(holeNumber, shot = null, options = {}) {
     const targetStep = options.quickEditStep || null
 
@@ -203,11 +290,13 @@ export default function RoundShow() {
     setSelectedBallFlightId(shot?.ballFlightId ? String(shot.ballFlightId) : "")
     setSelectedShotOutcomeId(shot?.shotOutcomeId ? String(shot.shotOutcomeId) : "")
     setSelectedShotResultId(shot?.shotResultId ? String(shot.shotResultId) : "")
+    setSelectedMentalFocusId(shot?.mentalFocusId ? String(shot.mentalFocusId) : "")
+    setAllowScoreIncrease(options.allowScoreIncrease === true)
     setShotErrorMessage("")
     setIsLoadingShotOptions(true)
 
     try {
-      const [lieTypeOptions, clubOptions, swingTypeOptions, contactTypeOptions, launchDirectionOptions, ballFlightOptions, shotOutcomeOptions, shotResultOptions] = await Promise.all([
+      const [lieTypeOptions, clubOptions, swingTypeOptions, contactTypeOptions, launchDirectionOptions, ballFlightOptions, shotOutcomeOptions, shotResultOptions, mentalFocusOptions] = await Promise.all([
         loadLieTypes(),
         loadBagClubs(),
         loadSwingTypes(),
@@ -215,7 +304,8 @@ export default function RoundShow() {
         loadLaunchDirections(),
         loadBallFlights(),
         loadShotOutcomes(),
-        loadShotResults()
+        loadShotResults(),
+        loadMentalFocuses()
       ])
       setLieTypes(lieTypeOptions)
       setClubs(clubOptions)
@@ -225,6 +315,7 @@ export default function RoundShow() {
       setBallFlights(ballFlightOptions)
       setShotOutcomes(shotOutcomeOptions)
       setShotResults(shotResultOptions)
+      setMentalFocuses(mentalFocusOptions)
     } catch {
       setShotErrorMessage("Could not load shot options. Please try again.")
     } finally {
@@ -236,6 +327,7 @@ export default function RoundShow() {
     setActiveShotHoleNumber(null)
     setEditingShotId(null)
     setQuickEditStep(null)
+    setAllowScoreIncrease(false)
     setShotModalStep(1)
     setShotErrorMessage("")
   }
@@ -392,6 +484,25 @@ export default function RoundShow() {
     return Array.isArray(payload.data?.shotResults) ? payload.data.shotResults : []
   }
 
+  async function loadMentalFocuses() {
+    const response = await fetch("/mental-focuses", {
+      headers: {
+        Accept: "application/json"
+      }
+    })
+
+    if (!response.ok) {
+      throw new Error("Could not load mental focuses.")
+    }
+
+    const payload = await response.json()
+    if (payload.status !== "success") {
+      throw new Error("Could not load mental focuses.")
+    }
+
+    return Array.isArray(payload.data?.mentalFocuses) ? payload.data.mentalFocuses : []
+  }
+
   async function saveShot(overrides = {}) {
     if (activeShotHoleNumber === null || isSavingShot) {
       return
@@ -406,32 +517,54 @@ export default function RoundShow() {
       const endpointPath = isEditingShot
         ? `/rounds/${encodeURIComponent(round.externalId)}/shots/${encodeURIComponent(editingShotId)}`
         : `/rounds/${encodeURIComponent(round.externalId)}/shots`
-      const response = await fetch(endpointPath, {
-        method: isEditingShot ? "PATCH" : "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-CSRF-Token": csrfToken
-        },
-        body: JSON.stringify({
-          hole_number: activeShotHoleNumber,
-          lie_type_id: overrides.lie_type_id || selectedLieTypeId,
-          club_id: overrides.club_id || selectedClubId,
-          swing_type_id: overrides.swing_type_id || selectedSwingTypeId || (isPutterShot ? fullSwingTypeId : ""),
-          contact_type_id: overrides.contact_type_id || selectedContactTypeId,
-          launch_direction_id: overrides.launch_direction_id || selectedLaunchDirectionId,
-          ball_flight_id: overrides.ball_flight_id || selectedBallFlightId,
-          shot_outcome_id: overrides.shot_outcome_id || selectedShotOutcomeId,
-          shot_result_id: overrides.shot_result_id || selectedShotResultId
+      let payload = null
+      let allowScoreIncreaseForRequest = overrides.allow_score_increase === true || allowScoreIncrease
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const response = await fetch(endpointPath, {
+          method: isEditingShot ? "PATCH" : "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+            "X-CSRF-Token": csrfToken
+          },
+          body: JSON.stringify({
+            hole_number: activeShotHoleNumber,
+            lie_type_id: overrides.lie_type_id || selectedLieTypeId,
+            club_id: overrides.club_id || selectedClubId,
+            swing_type_id: overrides.swing_type_id || selectedSwingTypeId || (isPutterShot ? fullSwingTypeId : ""),
+            contact_type_id: overrides.contact_type_id || selectedContactTypeId,
+            launch_direction_id: overrides.launch_direction_id || selectedLaunchDirectionId,
+            ball_flight_id: overrides.ball_flight_id || selectedBallFlightId,
+            shot_outcome_id: overrides.shot_outcome_id || selectedShotOutcomeId,
+            shot_result_id: overrides.shot_result_id || selectedShotResultId,
+            mental_focus_id: overrides.mental_focus_id || selectedMentalFocusId,
+            allow_score_increase: allowScoreIncreaseForRequest
+          })
         })
-      })
 
-      if (!response.ok) {
+        payload = await response.json()
+        if (response.ok && payload.status === "success" && payload.data?.shot) {
+          break
+        }
+
+        const requiresScoreIncreaseConfirmation = payload?.data?.requiresScoreIncreaseConfirmation === true
+        if (!isEditingShot && requiresScoreIncreaseConfirmation && !allowScoreIncreaseForRequest) {
+          const currentScore = payload?.data?.currentScore || 0
+          const nextScore = payload?.data?.nextScore || 0
+          const shouldIncreaseScore = window.confirm(`Adding this shot will change Hole ${activeShotHoleNumber} score from ${currentScore} to ${nextScore}. Continue?`)
+          if (!shouldIncreaseScore) {
+            throw new Error("Shot save canceled.")
+          }
+
+          allowScoreIncreaseForRequest = true
+          setAllowScoreIncrease(true)
+          continue
+        }
+
         throw new Error("Could not save shot.")
       }
 
-      const payload = await response.json()
-      if (payload.status !== "success" || !payload.data?.shot) {
+      if (payload?.status !== "success" || !payload.data?.shot) {
         throw new Error("Could not save shot.")
       }
 
@@ -453,8 +586,24 @@ export default function RoundShow() {
           }
         })
       )
+      setScorecardScores((currentScores) => {
+        const holeNumberKey = String(activeShotHoleNumber)
+        const currentScore = Number.parseInt(currentScores[holeNumberKey] || "0", 10)
+        if (savedShot.shotNumber <= currentScore) {
+          return currentScores
+        }
+
+        return {
+          ...currentScores,
+          [holeNumberKey]: String(savedShot.shotNumber)
+        }
+      })
       closeAddShotModal()
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === "Shot save canceled.") {
+        return
+      }
+
       setShotErrorMessage("Could not save shot. Please try again.")
     } finally {
       setIsSavingShot(false)
@@ -476,7 +625,8 @@ export default function RoundShow() {
       { key: "launch", value: shot.launchDirectionName, step: 5 },
       { key: "ball-flight", value: putterShot ? null : shot.ballFlightName, step: 6 },
       { key: "outcome", value: shot.shotOutcomeName, step: 7 },
-      { key: "result", value: shot.shotResultName, step: 8 }
+      { key: "mental-focus", value: shot.mentalFocusName, step: 8 },
+      { key: "result", value: shot.shotResultName, step: 9 }
     ]
 
     return attributes.filter((attribute) => typeof attribute.value === "string" && attribute.value.length > 0)
@@ -512,6 +662,10 @@ export default function RoundShow() {
     }
 
     if (shotModalStep === 8) {
+      return selectedMentalFocusId.length > 0
+    }
+
+    if (shotModalStep === 9) {
       return selectedShotResultId.length > 0
     }
 
@@ -550,6 +704,7 @@ export default function RoundShow() {
         throw new Error("Could not delete shot.")
       }
 
+      let nextShotCount = null
       setHoles((currentHoles) =>
         currentHoles.map((hole) => {
           if (hole.number !== holeNumber) {
@@ -558,9 +713,24 @@ export default function RoundShow() {
 
           const remainingShots = (Array.isArray(hole.shots) ? hole.shots : []).filter((shot) => shot.id !== shotId)
           const renumberedShots = remainingShots.map((shot, index) => ({ ...shot, shotNumber: index + 1 }))
+          nextShotCount = renumberedShots.length
           return { ...hole, shots: renumberedShots }
         })
       )
+      if (nextShotCount !== null) {
+        setScorecardScores((currentScores) => {
+          const holeNumberKey = String(holeNumber)
+          const currentScore = Number.parseInt(currentScores[holeNumberKey] || "0", 10)
+          if (nextShotCount >= currentScore) {
+            return currentScores
+          }
+
+          return {
+            ...currentScores,
+            [holeNumberKey]: nextShotCount > 0 ? String(nextShotCount) : ""
+          }
+        })
+      }
     } catch {
       setHoleErrorMessage("Could not delete shot. Please try again.")
     } finally {
@@ -691,6 +861,149 @@ export default function RoundShow() {
     setShotModalStep((currentStep) => currentStep - 1)
   }
 
+  async function handleAddShotClick(hole) {
+    if (isSavingShot) {
+      return
+    }
+
+    const currentShotCount = Array.isArray(hole.shots) ? hole.shots.length : 0
+    const scoreLimit = Number.parseInt(scorecardScores[String(hole.number)] || "0", 10)
+    if (scoreLimit > 0 && currentShotCount >= scoreLimit) {
+      const nextScore = currentShotCount + 1
+      const shouldIncreaseScore = window.confirm(`Adding another shot will change Hole ${hole.number} score from ${scoreLimit} to ${nextScore}. Continue?`)
+      if (!shouldIncreaseScore) {
+        return
+      }
+
+      await openAddShotModal(hole.number, null, { allowScoreIncrease: true })
+      return
+    }
+
+    await openAddShotModal(hole.number)
+  }
+
+  function renderScorecardTable(label, nineHoles) {
+    if (nineHoles.length === 0) {
+      return null
+    }
+
+    const scoreTotal = nineHoles.reduce((sum, hole) => {
+      const score = Number.parseInt(scorecardScores[String(hole.number)] || "", 10)
+      if (!Number.isInteger(score) || score <= 0) {
+        return sum
+      }
+
+      return sum + score
+    }, 0)
+
+    return (
+      <section className="card rounded-none border border-base-content/15 bg-base-100">
+        <div className="card-body gap-3 p-4">
+          <h2 className="card-title text-xl">{label}</h2>
+          <div className="md:hidden">
+            <table className="table table-xs w-full table-fixed border-collapse">
+              <thead>
+                <tr>
+                  <th className="border border-base-content/20 bg-base-200 px-2 py-2 text-left">Hole</th>
+                  <th className="border border-base-content/20 bg-base-200 px-2 py-2 text-center">Par</th>
+                  <th className="border border-base-content/20 bg-base-200 px-2 py-2 text-center">Distance</th>
+                  <th className="border border-base-content/20 bg-base-200 px-2 py-2 text-center">Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {nineHoles.map((hole) => (
+                  <tr key={`mobile-row-${hole.number}`}>
+                    <td className="border border-base-content/20 px-2 py-2 font-semibold">{hole.number}</td>
+                    <td className="border border-base-content/20 px-2 py-2 text-center">{hole.par || "-"}</td>
+                    <td className="border border-base-content/20 px-2 py-2 text-center">{hole.yardage || "-"}</td>
+                    <td className="border border-base-content/20 px-1 py-1 text-center">
+                      <label className="sr-only" htmlFor={`hole-score-mobile-${hole.number}`}>Hole {hole.number} score</label>
+                      <input
+                        id={`hole-score-mobile-${hole.number}`}
+                        name={`hole-score-mobile-${hole.number}`}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={2}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={scorecardScores[String(hole.number)] || ""}
+                        onChange={(event) => handleScoreInputChange(hole.number, event.target.value)}
+                        className="input mx-auto block w-14 rounded-none border border-base-content/25 text-center text-base-content placeholder:text-neutral/90 focus:border-primary focus:outline-none"
+                        placeholder="-"
+                      />
+                    </td>
+                  </tr>
+                ))}
+                <tr>
+                  <th className="border border-base-content/20 bg-base-200 px-2 py-2 text-left font-semibold">Total</th>
+                  <td className="border border-base-content/20 bg-base-200 px-2 py-2 text-center font-semibold">{totalFor(nineHoles, "par")}</td>
+                  <td className="border border-base-content/20 bg-base-200 px-2 py-2 text-center font-semibold">{totalFor(nineHoles, "yardage")}</td>
+                  <td className="border border-base-content/20 bg-base-200 px-2 py-2 text-center font-semibold">{scoreTotal}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="hidden md:block">
+            <table className="table table-xs w-full table-fixed border-collapse">
+              <tbody>
+                <tr>
+                  <th scope="row" className="border border-base-content/20 bg-base-200 px-1 py-2 text-left text-[11px]">Hole</th>
+                  {nineHoles.map((hole) => (
+                    <td key={`hole-number-${hole.number}`} className="border border-base-content/20 px-1 py-2 text-center text-[11px] font-semibold">{hole.number}</td>
+                  ))}
+                  <td className="border border-base-content/20 bg-base-200 px-1 py-2 text-center text-[11px] font-semibold">Total</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="border border-base-content/20 bg-base-200 px-1 py-2 text-left text-[11px]">Par</th>
+                  {nineHoles.map((hole) => (
+                    <td key={`hole-par-${hole.number}`} className="border border-base-content/20 px-1 py-2 text-center text-[11px]">{hole.par || "-"}</td>
+                  ))}
+                  <td className="border border-base-content/20 bg-base-200 px-1 py-2 text-center text-[11px] font-semibold">{totalFor(nineHoles, "par")}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="border border-base-content/20 bg-base-200 px-1 py-2 text-left text-[11px]">Distance</th>
+                  {nineHoles.map((hole) => (
+                    <td key={`hole-yardage-${hole.number}`} className="border border-base-content/20 px-1 py-2 text-center text-[11px]">{hole.yardage || "-"}</td>
+                  ))}
+                  <td className="border border-base-content/20 bg-base-200 px-1 py-2 text-center text-[11px] font-semibold">{totalFor(nineHoles, "yardage")}</td>
+                </tr>
+                <tr>
+                  <th scope="row" className="border border-base-content/20 bg-base-200 px-1 py-2 text-left text-[11px]">Score</th>
+                  {nineHoles.map((hole) => (
+                    <td key={`hole-score-${hole.number}`} className="border border-base-content/20 px-1 py-1 text-center">
+                      <label className="sr-only" htmlFor={`hole-score-${hole.number}`}>Hole {hole.number} score</label>
+                      <input
+                        id={`hole-score-${hole.number}`}
+                        name={`hole-score-${hole.number}`}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={2}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={scorecardScores[String(hole.number)] || ""}
+                        onChange={(event) => handleScoreInputChange(hole.number, event.target.value)}
+                        className="input mx-auto block w-14 rounded-none border border-base-content/25 text-center text-base-content placeholder:text-neutral/90 focus:border-primary focus:outline-none"
+                        placeholder="-"
+                      />
+                    </td>
+                  ))}
+                  <td className="border border-base-content/20 bg-base-200 px-1 py-2 text-center text-[11px] font-semibold">{scoreTotal}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   return (
     <main className="flex min-h-screen flex-col bg-base-200">
       <Head title={roundTitle} />
@@ -701,7 +1014,7 @@ export default function RoundShow() {
           <div className="card-body gap-2">
             <h1 className="card-title text-2xl">{roundTitle}</h1>
             <p className="text-sm text-base-content/70">
-              {formatPlayedOn(round.playedOn)} - {round.teeName} Tees
+              {formatPlayedOn(round.playedOn)} - {round.teeName} Tees{headerScoreSummary ? ` - ${headerScoreSummary}` : ""}
             </p>
           </div>
         </section>
@@ -709,54 +1022,46 @@ export default function RoundShow() {
         <div className="mt-4 w-full space-y-4">
           {holeErrorMessage ? <p className="text-sm text-error">{holeErrorMessage}</p> : null}
 
-          {showHoleTypePrompt && (
-            <section className="card rounded-none border border-base-content/15 bg-base-100">
-              <div className="card-body gap-4">
-                <h2 className="card-title text-xl">What holes did you play?</h2>
-                <fieldset className="space-y-3">
-                  {holeOptions.map((option) => (
-                    <label
-                      key={option.value}
-                      className={`block cursor-pointer border p-4 transition-colors ${
-                        holesPlayedType === option.value
-                          ? "border-primary bg-base-200"
-                          : "border-base-300 bg-base-100 hover:bg-base-200"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="holes_played_type"
-                        className="sr-only"
-                        value={option.value}
-                        checked={holesPlayedType === option.value}
-                        onChange={(event) => setHolesPlayedType(event.target.value)}
-                      />
-                      <p className="font-semibold">{option.label}</p>
-                    </label>
-                  ))}
-                </fieldset>
-                <div>
-                  <button
-                    type="button"
-                    className="btn btn-primary rounded-none"
-                    disabled={holesPlayedType.length === 0 || isAddingHole}
-                    onClick={handleSaveHoleType}
-                  >
-                    {isAddingHole ? "Saving..." : "Save"}
-                  </button>
-                </div>
-              </div>
-            </section>
-          )}
+          {renderScorecardTable("Front 9", frontNine)}
+          {renderScorecardTable("Back 9", backNine)}
 
-          {holes.map((hole) => {
+          <section className="card rounded-none border border-base-content/15 bg-base-100">
+            <div className="card-body gap-3">
+              <p className="text-sm text-base-content/70">
+                Enter scores first, then continue to log shot details for those holes.
+              </p>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  className="btn btn-primary rounded-none"
+                  onClick={applyScorecardSelection}
+                  disabled={isApplyingScorecard || selectedHoleNumbers.length === 0}
+                >
+                  {isApplyingScorecard ? "Loading holes..." : "Continue to Shot Details"}
+                </button>
+                <p className="text-sm text-base-content/70">
+                  {selectedHoleNumbers.length} hole{selectedHoleNumbers.length === 1 ? "" : "s"} selected
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {hasAppliedScorecard && selectedHoles.length === 0 ? (
+            <p className="text-sm text-base-content/70">No hole scores entered yet.</p>
+          ) : null}
+
+          {selectedHoles.map((hole) => {
             const measurementLabel = hole.measurementType === "meters" ? "meters" : "yards"
+            const selectedScore = Number.parseInt(scorecardScores[String(hole.number)] || "", 10)
+            const holeScore = Number.isInteger(selectedScore) && selectedScore > 0
+              ? selectedScore
+              : (Array.isArray(hole.shots) ? hole.shots.length : 0)
 
             return (
               <section key={hole.number} className="card rounded-none border border-base-content/15 bg-base-100">
                 <div className="card-body gap-4">
                   <h2 className="card-title text-2xl">
-                    Hole {hole.number} - Par {hole.par || "-"} - {hole.yardage || "-"} {measurementLabel} - Score {Array.isArray(hole.shots) ? hole.shots.length : 0}
+                    Hole {hole.number} - Par {hole.par || "-"} - {hole.yardage || "-"} {measurementLabel} - Score {holeScore}
                   </h2>
 
                   <div className="space-y-3">
@@ -832,7 +1137,7 @@ export default function RoundShow() {
                     <button
                       type="button"
                       className="btn btn-primary rounded-none"
-                      onClick={() => openAddShotModal(hole.number)}
+                      onClick={() => handleAddShotClick(hole)}
                       disabled={isSavingShot}
                     >
                       Add Shot
@@ -842,17 +1147,6 @@ export default function RoundShow() {
               </section>
             )
           })}
-
-          {showAddHoleButton && (
-            <button
-              type="button"
-              className="btn btn-primary rounded-none"
-              onClick={handleAddHoleClick}
-              disabled={isAddingHole}
-            >
-              {isAddingHole ? "Adding..." : "Add Hole"}
-            </button>
-          )}
         </div>
       </div>
 
@@ -1205,6 +1499,53 @@ export default function RoundShow() {
                 )}
 
                 {shotModalStep === 8 && (
+                  <div className="space-y-4">
+                    <h3 className="text-lg font-semibold">Were you mentally engaged while taking this shot?</h3>
+                    <fieldset className="space-y-3">
+                      {mentalFocuses.map((mentalFocus) => (
+                        <label
+                          key={mentalFocus.id}
+                          className={`block cursor-pointer border p-4 transition-colors ${
+                            selectedMentalFocusId === String(mentalFocus.id)
+                              ? "border-primary bg-base-200"
+                              : "border-base-300 bg-base-100 hover:bg-base-200"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="mental_focus"
+                            className="sr-only"
+                            value={mentalFocus.id}
+                            checked={selectedMentalFocusId === String(mentalFocus.id)}
+                            onChange={(event) => {
+                              const selectedValue = event.target.value
+                              setSelectedMentalFocusId(selectedValue)
+                              if (isQuickEditMode) {
+                                return
+                              }
+
+                              setShotModalStep(9)
+                            }}
+                          />
+                          <p className="font-semibold">{mentalFocus.name}</p>
+                        </label>
+                      ))}
+                    </fieldset>
+                    <div className="card-actions items-center justify-between">
+                      {isQuickEditMode ? (
+                        <button type="button" className="btn btn-primary rounded-none" onClick={() => saveShot()} disabled={!canSaveCurrentStep() || isSavingShot}>
+                          {isSavingShot ? "Saving..." : "Save"}
+                        </button>
+                      ) : (
+                        <button type="button" className="link text-base-content/70 hover:text-base-content" onClick={handleStepBack} disabled={isSavingShot}>
+                          Back
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {shotModalStep === 9 && (
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">How would you rate this shot?</h3>
                     <fieldset className="space-y-3">

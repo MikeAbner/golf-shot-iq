@@ -59,6 +59,36 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_equal "yards", response.parsed_body["data"]["measurementType"]
   end
 
+  test "round scorecard endpoint precreates hole reports for entered holes" do
+    sign_in_existing_user
+
+    created_round = nil
+    assert_difference "Round.count", 1 do
+      post rounds_path, params: {
+        course_external_id: courses(:pebble).external_id,
+        tee_external_id: tees(:blue_tee).external_id,
+        played_on: "2026-02-01"
+      }
+      created_round = Round.order(:created_at).last
+    end
+
+    assert_difference "HoleReport.count", 1 do
+      patch round_scorecard_path(created_round.external_id), params: {
+        score_entries: [
+          {
+            hole_number: 1,
+            score: 6
+          }
+        ]
+      }, as: :json
+    end
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_equal [ 1 ], response.parsed_body["data"]["holeNumbers"]
+    assert_equal 6, created_round.hole_reports.joins(:hole).find_by(holes: { name: "1" }).score
+  end
+
   test "lie types endpoint returns lie type options" do
     sign_in_existing_user
 
@@ -129,6 +159,16 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.parsed_body["data"]["shotResults"].map { |shot_result| shot_result["name"] }, shot_results(:good).name
   end
 
+  test "mental focuses endpoint returns mental focus options" do
+    sign_in_existing_user
+
+    get mental_focuses_path, as: :json
+
+    assert_response :success
+    assert_equal "success", response.parsed_body["status"]
+    assert_includes response.parsed_body["data"]["mentalFocuses"].map { |mental_focus| mental_focus["name"] }, mental_focuses(:committed).name
+  end
+
   test "round bag clubs endpoint returns clubs from the default bag in type and numeric order" do
     sign_in_existing_user
 
@@ -152,7 +192,8 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
         launch_direction_id: launch_directions(:straight).id,
         ball_flight_id: ball_flights(:draw).id,
         shot_outcome_id: shot_outcomes(:green).id,
-        shot_result_id: shot_results(:good).id
+        shot_result_id: shot_results(:good).id,
+        mental_focus_id: mental_focuses(:committed).id
       }, as: :json
     end
 
@@ -161,6 +202,83 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     assert_equal 2, response.parsed_body["data"]["shot"]["shotNumber"]
     assert_equal "7i", response.parsed_body["data"]["shot"]["clubName"]
     assert_equal "Good", response.parsed_body["data"]["shot"]["shotResultName"]
+    assert_equal "Committed", response.parsed_body["data"]["shot"]["mentalFocusName"]
+  end
+
+  test "create shot endpoint requires confirmation when shot exceeds entered hole score" do
+    sign_in_existing_user
+
+    created_round = nil
+    assert_difference "Round.count", 1 do
+      post rounds_path, params: {
+        course_external_id: courses(:pebble).external_id,
+        tee_external_id: tees(:blue_tee).external_id,
+        played_on: "2026-02-01"
+      }
+      created_round = Round.order(:created_at).last
+    end
+
+    patch round_scorecard_path(created_round.external_id), params: {
+      score_entries: [
+        {
+          hole_number: 1,
+          score: 1
+        }
+      ]
+    }, as: :json
+    assert_response :success
+
+    assert_difference "ShotReport.count", 1 do
+      post round_shots_path(created_round.external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:seven_iron).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id
+      }, as: :json
+    end
+    assert_response :created
+
+    assert_no_difference "ShotReport.count" do
+      post round_shots_path(created_round.external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:seven_iron).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id
+      }, as: :json
+      assert_response :unprocessable_content
+    end
+
+    assert_equal "fail", response.parsed_body["status"]
+    assert_equal true, response.parsed_body["data"]["requiresScoreIncreaseConfirmation"]
+    assert_equal 1, response.parsed_body["data"]["currentScore"]
+    assert_equal 2, response.parsed_body["data"]["nextScore"]
+
+    assert_difference "ShotReport.count", 1 do
+      post round_shots_path(created_round.external_id), params: {
+        hole_number: 1,
+        lie_type_id: lie_types(:fairway).id,
+        club_id: clubs(:seven_iron).id,
+        swing_type_id: swing_types(:full).id,
+        contact_type_id: contact_types(:center).id,
+        launch_direction_id: launch_directions(:straight).id,
+        ball_flight_id: ball_flights(:draw).id,
+        shot_outcome_id: shot_outcomes(:green).id,
+        shot_result_id: shot_results(:good).id,
+        allow_score_increase: true
+      }, as: :json
+    end
+    assert_response :created
+    assert_equal 2, created_round.hole_reports.joins(:hole).find_by(holes: { name: "1" }).score
   end
 
   test "update shot endpoint updates an existing shot report" do
@@ -253,6 +371,8 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
     get round_path(rounds(:existing_round).external_id)
 
     assert_response :success
+    assert_includes @response.body, "\"scorecardHoles\":[{"
+    assert_includes @response.body, "\"score\":4"
     assert_includes @response.body, "\"holes\":[{"
     assert_includes @response.body, "\"number\":1"
     assert_includes @response.body, "\"shotNumber\":1"

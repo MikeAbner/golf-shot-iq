@@ -24,6 +24,7 @@ Rails.application.routes.draw do
   patch "rounds/:external_id/shots/:id", to: "round_shots#update", as: :round_shot
   delete "rounds/:external_id/shots/:id", to: "round_shots#destroy"
   patch "rounds/:external_id/shot-order", to: "round_shots#reorder", as: :round_shot_order
+  patch "rounds/:external_id/scorecard", to: "round_scorecards#update", as: :round_scorecard
   get "lie-types", to: "lie_types#index", as: :lie_types
   get "swing-types", to: "swing_types#index", as: :swing_types
   get "contact-types", to: "contact_types#index", as: :contact_types
@@ -31,6 +32,7 @@ Rails.application.routes.draw do
   get "ball-flights", to: "ball_flights#index", as: :ball_flights
   get "shot-outcomes", to: "shot_outcomes#index", as: :shot_outcomes
   get "shot-results", to: "shot_results#index", as: :shot_results
+  get "mental-focuses", to: "mental_focuses#index", as: :mental_focuses
   resources :rounds, only: [:create, :show], param: :external_id
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 

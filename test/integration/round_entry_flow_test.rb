@@ -166,7 +166,7 @@ class RoundEntryFlowTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "success", response.parsed_body["status"]
-    assert_includes response.parsed_body["data"]["mentalFocuses"].map { |mental_focus| mental_focus["name"] }, mental_focuses(:committed).name
+    assert_equal [ mental_focuses(:focused).name, mental_focuses(:committed).name ], response.parsed_body["data"]["mentalFocuses"].map { |mental_focus| mental_focus["name"] }
   end
 
   test "round bag clubs endpoint returns clubs from the default bag in type and numeric order" do

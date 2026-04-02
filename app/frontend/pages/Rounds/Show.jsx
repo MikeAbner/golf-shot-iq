@@ -1,5 +1,5 @@
 import { Head, usePage } from "@inertiajs/react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import AppNavbar from "../../components/AppNavbar"
 
 function formatPlayedOn(playedOn) {
@@ -146,6 +146,19 @@ export default function RoundShow() {
     const fullSwing = swingTypes.find((swingType) => swingType.name.toLowerCase() === "full")
     return fullSwing ? String(fullSwing.id) : ""
   }, [swingTypes])
+  const selectedLieType = useMemo(
+    () => lieTypes.find((lieType) => String(lieType.id) === selectedLieTypeId) || null,
+    [lieTypes, selectedLieTypeId]
+  )
+  const visibleSwingTypes = useMemo(() => {
+    const isTeeLie = selectedLieType?.name?.toLowerCase() === "tee"
+    if (!isTeeLie) {
+      return swingTypes
+    }
+
+    const teeSwingTypeNames = [ "full", "partial", "other" ]
+    return swingTypes.filter((swingType) => teeSwingTypeNames.includes(swingType.name.toLowerCase()))
+  }, [selectedLieType, swingTypes])
   const visibleContactTypes = useMemo(() => {
     if (!isPutterShot) {
       return contactTypes
@@ -178,6 +191,20 @@ export default function RoundShow() {
       .sort((a, b) => a.number - b.number),
     [holes, selectedHoleNumbers]
   )
+  useEffect(() => {
+    if (isPutterShot) {
+      return
+    }
+
+    if (selectedSwingTypeId.length === 0) {
+      return
+    }
+
+    const selectedIsVisible = visibleSwingTypes.some((swingType) => String(swingType.id) === selectedSwingTypeId)
+    if (!selectedIsVisible) {
+      setSelectedSwingTypeId("")
+    }
+  }, [isPutterShot, selectedSwingTypeId, visibleSwingTypes])
 
   async function loadHoleDetails(holeNumber) {
     const response = await fetch(`/rounds/${encodeURIComponent(round.externalId)}/hole-tee?hole_number=${holeNumber}`, {
@@ -1282,7 +1309,7 @@ export default function RoundShow() {
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold">What type of swing did you make?</h3>
                     <fieldset className="space-y-3">
-                      {swingTypes.map((swingType) => (
+                      {visibleSwingTypes.map((swingType) => (
                         <label
                           key={swingType.id}
                           className={`block cursor-pointer border p-4 transition-colors ${

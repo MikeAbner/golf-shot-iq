@@ -1,5 +1,13 @@
 committed:
   id: 1
   name: "Committed"
+  display_order: 20
+  created_at: <%= Time.current %>
+  updated_at: <%= Time.current %>
+
+focused:
+  id: 2
+  name: "Focused"
+  display_order: 10
   created_at: <%= Time.current %>
   updated_at: <%= Time.current %>

@@ -3,7 +3,7 @@ class MentalFocusesController < InertiaController
 
   def index
     payload = {
-      mentalFocuses: MentalFocus.order(:name).map do |mental_focus|
+      mentalFocuses: MentalFocus.order(:display_order, :name).map do |mental_focus|
         {
           id: mental_focus.id,
           name: mental_focus.name
